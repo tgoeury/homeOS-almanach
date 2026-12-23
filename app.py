@@ -11,15 +11,18 @@ import os
 
 from dash import Dash
 
-import config as CFG
-from version import APP_VERSION
-
+# Journalisation configurée AVANT de lire la config : l'avertissement « config.yml
+# absent » de homeos_config sort ainsi au même format que le reste.
 _LOG_LEVEL = getattr(logging, os.environ.get("HOMEOS_LOG_LEVEL", "INFO").upper(), logging.INFO)
 logging.basicConfig(
     level=_LOG_LEVEL,
     format="%(asctime)s [%(levelname)s] %(name)s — %(message)s",
     datefmt="%H:%M:%S",
 )
+
+import config as CFG  # noqa: E402 — config.yml lu ici (arrêt propre si invalide)
+from homeos_profiles import picker_tag  # noqa: E402
+from version import APP_VERSION  # noqa: E402
 
 app = Dash(
     __name__,
@@ -28,40 +31,27 @@ app = Dash(
     suppress_callback_exceptions=True,
 )
 
+# Profils homeOS : sélecteur « Qui est-ce ? » servi par le portail
+# (HOMEOS_PORTAL_URL ; rien sans elle). Il lit ?hos_profile= ou le cookie du
+# service et expose window.homeos.profile. Le script est chargé par le
+# navigateur : un portail injoignable ne bloque jamais la page. Ce dashboard n'a
+# qu'un thème et aucune préférence propre pour l'instant : global.theme est ignoré.
+_PICKER = picker_tag("extended_dashboard")
+if _PICKER:
+    app.index_string = app.index_string.replace("{%css%}", "{%css%}\n        " + _PICKER, 1)
+
 from modules.ext_layout import build_layout
 app.layout = build_layout()
 
 import modules.ext_callbacks  # noqa: F401 — enregistre les @callback
 
-# Boutons topbar "◂ DATA BROKER" / "MAIN DASHBOARD ▸" : l'URL est construite
-# côté client à partir du hostname utilisé pour accéder à extended_dashboard —
-# nécessaire car le LAN y accède par plusieurs IP. Une *_URL renseignée dans
-# config.py prime sur le port.
-from dash import Input, Output  # noqa: E402
-
-app.clientside_callback(
-    """
-    function(cfg) {
-        function href(target) {
-            if (!target) { return '#'; }
-            if (target.url) { return target.url; }
-            return window.location.protocol + '//' + window.location.hostname + ':' + target.port + '/';
-        }
-        if (!cfg) { return ['#', '#']; }
-        return [href(cfg.broker), href(cfg.main)];
-    }
-    """,
-    Output("btn-open-broker", "href"),
-    Output("btn-open-main", "href"),
-    Input("links-cfg", "data"),
-)
-
 server = app.server  # WSGI entry point pour gunicorn (app:server)
 
 
 # ── Registre homeOS : /health + annonce au portail ───────────────────────────
-# Convention : cf. portal/README.md. Les replis MQTT viennent du config.py
-# partagé ; HOMEOS_MQTT_HOST (compose) prime s'il est défini.
+# Convention : cf. portal/README.md. Broker et port annoncé : config.yml, sauf
+# si le déploiement pose HOMEOS_MQTT_HOST / HOMEOS_MQTT_PORT / HOMEOS_PUBLIC_PORT
+# (déjà appliqués par config.py).
 
 @server.route("/health")
 def health():
@@ -82,7 +72,7 @@ announce(
 )
 
 if __name__ == "__main__":
-    # Le config.py est partagé par les trois services HomeOS : chacun lit SON port.
+    # Lancement direct (développement) : réglages server.* de config.yml.
     logging.info("HomeOS extended_dashboard démarrage — http://%s:%s",
                  CFG.DASH_HOST, CFG.EXTENDED_DASHBOARD_PORT)
     app.run(

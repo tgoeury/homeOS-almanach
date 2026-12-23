@@ -1,7 +1,9 @@
 # ── Données personnelles — NE JAMAIS COMMITER ────────────────────────────────
-# config.py contient le nom du logement, la liste des pièces et les
-# friendly_name des appareils Zigbee : partir de config.example.py.
-config.py
+# config.yml contient le nom du logement, la liste des pièces et les
+# friendly_name des appareils Zigbee : partir de config.example.yml.
+# (config.py est le chargeur, versionné.)
+config.yml
+config/
 
 # data/ contient cache.db (tout l'historique du logement : températures,
 # consommation électrique, appareils du LAN) et le fichier texte des moyennes

@@ -2,10 +2,13 @@
 data/
 models/
 
-# Config sensible — montée en volume au runtime
-config.py
+# Config locale — montée en volume au runtime (dossier config/, :ro).
+# config.py, lui, est le chargeur versionné : il DOIT être dans l'image.
+config.yml
+config/
 
 # Artefacts Python
+.venv/
 __pycache__/
 *.pyc
 *.pyo

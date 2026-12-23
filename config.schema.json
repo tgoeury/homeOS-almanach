@@ -1,0 +1,214 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Extended Dashboard — config.yml",
+  "type": "object",
+  "additionalProperties": false,
+  "patternProperties": {
+    "^links$": {
+      "deprecated": true,
+      "title": "Clé retirée",
+      "description": "Anciennes cibles des boutons vers les autres dashboards, remplacés par le portail. Acceptée pour les config.yml déjà installés, sans effet : peut être supprimée."
+    }
+  },
+  "properties": {
+    "home_name": {
+      "type": "string",
+      "minLength": 1,
+      "title": "Nom du logement",
+      "description": "Affiché dans la barre du haut et dans le titre de la page."
+    },
+    "alerts": {
+      "type": "object",
+      "additionalProperties": false,
+      "title": "Seuils d'alerte",
+      "description": "Seuils des indicateurs de l'onglet Accueil et de l'onglet Plantes.",
+      "properties": {
+        "plant_water_min": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "title": "Humidité du sol minimale (%)",
+          "description": "En dessous, une plante est signalée comme à arroser (accueil, onglet Plantes)."
+        }
+      }
+    },
+    "electricity": {
+      "type": "object",
+      "additionalProperties": false,
+      "title": "Électricité",
+      "description": "Tarif utilisé par l'onglet Énergie.",
+      "properties": {
+        "price_kwh": {
+          "type": "number",
+          "minimum": 0,
+          "title": "Prix du kWh TTC (€)",
+          "description": "Sert au bouton kWh ⇄ € du panneau « Paramètres graphiques » de l'onglet Énergie."
+        }
+      }
+    },
+    "rooms": {
+      "type": "array",
+      "title": "Pièces et capteurs",
+      "description": "Doit correspondre aux pièces du data_broker : c'est lui qui nomme les séries écrites en base. Une pièce dont l'identifiant commence par « ext- » ou « ext_ » est un emplacement extérieur.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "title": "Identifiant",
+            "description": "Identifiant de la pièce (ex. salon, ext-terrasse), tel qu'il apparaît dans les séries sensor_<id>_temperature."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Nom affiché",
+            "description": "Nom de la pièce dans les graphes et les listes."
+          },
+          "color": {
+            "type": "string",
+            "title": "Couleur",
+            "description": "Couleur d'accent de la charte homeOS (cyan, cyan_dim, green, yellow, red, blue…)."
+          },
+          "sensors": {
+            "type": "array",
+            "title": "Capteurs",
+            "description": "Capteurs de la pièce.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["id", "label"],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "title": "Identifiant",
+                  "description": "Identifiant du capteur (ex. salon-temp). Pour un appareil (frigo…), le préfixe avant le dernier tiret nomme ses séries."
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "title": "Libellé",
+                  "description": "Nom affiché du capteur (ex. Température, ou le nom d'une plante)."
+                },
+                "placeholder": {
+                  "type": "string",
+                  "title": "Valeur d'attente",
+                  "description": "Texte affiché avant la première mesure (ex. --°C)."
+                },
+                "color": {
+                  "type": "string",
+                  "title": "Couleur",
+                  "description": "Couleur d'accent du capteur (charte homeOS)."
+                },
+                "source": {
+                  "type": "string",
+                  "title": "Matériel",
+                  "description": "Description libre du capteur (ex. SNZB-02P · Zigbee2MQTT)."
+                },
+                "landing_pos": {
+                  "type": "integer",
+                  "title": "Position sur l'accueil du main_dashboard",
+                  "description": "Utilisé par le main_dashboard ; conservé ici pour garder la même liste de capteurs."
+                },
+                "type": {
+                  "type": "string",
+                  "title": "Type de capteur",
+                  "description": "Absent ou « room » : capteur de pièce. Autre valeur (fridge, freezer…) : appareil, affiché à part et exclu des moyennes de la pièce."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "zigbee_devices": {
+      "type": "object",
+      "title": "Appareils Zigbee",
+      "description": "friendly_name Zigbee2MQTT → pièce, plante ou fenêtre ; même contenu que dans le data_broker. Ce dashboard n'en lit que les plantes.",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "room": {
+            "type": "string",
+            "title": "Pièce",
+            "description": "Identifiant de la pièce mesurée par l'appareil."
+          },
+          "plant": {
+            "type": "string",
+            "title": "Plante",
+            "description": "Identifiant de la plante (série plant_<id>_soil_moisture)."
+          },
+          "window": {
+            "type": "string",
+            "title": "Fenêtre",
+            "description": "Identifiant de la fenêtre (capteur d'ouverture)."
+          },
+          "type": {
+            "type": "string",
+            "title": "Modèle",
+            "description": "Modèle de l'appareil, utilisé par le data_broker (ex. snzb02p)."
+          }
+        }
+      }
+    },
+    "mqtt": {
+      "type": "object",
+      "additionalProperties": false,
+      "title": "Broker MQTT (hors homeOS)",
+      "description": "Pour l'annonce au portail. Une fois installé par homeOS, l'adresse vient du déploiement (HOMEOS_MQTT_HOST / HOMEOS_MQTT_PORT), qui prime.",
+      "properties": {
+        "host": {
+          "type": "string",
+          "title": "Hôte",
+          "description": "Adresse du broker MQTT."
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535,
+          "title": "Port",
+          "description": "Port du broker MQTT."
+        },
+        "username": {
+          "type": "string",
+          "title": "Utilisateur",
+          "description": "Identifiant MQTT, vide si le broker est anonyme (cas de homeOS)."
+        },
+        "password": {
+          "type": "string",
+          "title": "Mot de passe",
+          "description": "Mot de passe MQTT, vide si le broker est anonyme.",
+          "x-homeos-secret": true
+        }
+      }
+    },
+    "server": {
+      "type": "object",
+      "additionalProperties": false,
+      "title": "Serveur (lancement direct)",
+      "description": "Réglages de « python app.py » en développement. En conteneur, gunicorn écoute toujours sur 8070 et le port public vient du déploiement (HOMEOS_PUBLIC_PORT).",
+      "properties": {
+        "host": {
+          "type": "string",
+          "title": "Interface d'écoute",
+          "description": "0.0.0.0 pour tout le réseau local, 127.0.0.1 pour la machine seule."
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535,
+          "title": "Port",
+          "description": "Port d'écoute en lancement direct, et port annoncé au portail."
+        },
+        "debug": {
+          "type": "boolean",
+          "title": "Mode debug Dash",
+          "description": "Rechargement automatique et outils de debug. Jamais en production."
+        }
+      }
+    }
+  }
+}

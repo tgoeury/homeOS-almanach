@@ -4,8 +4,12 @@
 # Pas de nmap/plexapi/onnxruntime ici : extended_dashboard ne fait que lire
 # data/cache.db. Seule connexion externe : l'annonce MQTT au portail homeOS
 # (paho-mqtt, via homeos_announce.py).
+#
+# pyyaml + jsonschema : lecture et validation de config.yml (homeos_config.py).
 
 dash>=4.3.0
 gunicorn>=21.2
+jsonschema>=4.18  # validation de config.yml contre config.schema.json
 paho-mqtt>=1.6     # annonce au portail homeOS (homeos_announce.py)
 plotly>=5.22
+pyyaml>=6.0       # config.yml (homeos_config.py)

@@ -23,11 +23,6 @@ APPLIANCES = ext_data.list_appliances()
 
 # ── Topbar ─────────────────────────────────────────────────────────────────────
 
-def _link_button(text: str, link_id: str) -> html.A:
-    """Bouton topbar vers un autre dashboard HomeOS (href résolu côté client)."""
-    return html.A(text, id=link_id, href="#", className="link-btn")
-
-
 def _topbar() -> html.Div:
     return html.Div([
         html.Div([
@@ -44,13 +39,6 @@ def _topbar() -> html.Div:
             }),
         ], style={"padding": "12px 20px", "minWidth": "220px"}),
         html.Div(style={"flex": "1"}),
-        # Liens vers les dashboards voisins, à gauche de l'horloge
-        html.Div([
-            _link_button("◂ DATA BROKER", "btn-open-broker"),
-            _link_button("MAIN DASHBOARD ▸", "btn-open-main"),
-        ], style={"display": "flex", "alignItems": "center", "gap": "10px",
-                  "padding": "10px 16px", "borderLeft": "1px solid rgba(0,229,255,0.1)",
-                  "borderRight": "1px solid rgba(0,229,255,0.1)"}),
         html.Div([
             html.Div(id="topbar-clock", style={
                 "fontSize": "28px", "fontWeight": "700", "fontFamily": FONT_MONO,
@@ -435,15 +423,6 @@ def build_layout() -> html.Div:
         dcc.Interval(id="interval-clock", interval=1_000, n_intervals=0),
         dcc.Interval(id="interval-main",  interval=30_000, n_intervals=0),
         dcc.Store(id="active-page-store", data="accueil"),
-        # Cibles des boutons topbar — l'URL finale est construite côté client
-        # (cf. app.py) à partir du hostname courant.
-        # getattr : un config.py antérieur à ces clés reste utilisable.
-        dcc.Store(id="links-cfg", data={
-            "broker": {"port": getattr(CFG, "DATA_BROKER_PORT", 8060),
-                       "url":  getattr(CFG, "DATA_BROKER_URL", "")},
-            "main":   {"port": getattr(CFG, "MAIN_DASHBOARD_PORT", 8050),
-                       "url":  getattr(CFG, "MAIN_DASHBOARD_URL", "")},
-        }),
 
         html.Div(className="bg-grid"),
         html.Div(className="scanlines"),

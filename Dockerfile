@@ -7,15 +7,19 @@
 # Build image locale :
 #   docker build -t homeos-extended-dashboard .
 #
-# Lancement :
+# Installation normale : par le store du portail homeOS (fiche
+# extended_dashboard du catalogue). Lancement à la main :
 #   docker run -d --name homeos-extended-dashboard \
 #     -p 8070:8070 \
-#     -v $(pwd)/config.py:/app/config.py:ro \
-#     -v /home/pi/homeos-data:/app/data \
+#     -v $(pwd)/config:/app/config:ro \
+#     -v /home/pi/homeos/services/data_broker/data:/app/data \
 #     homeos-extended-dashboard
 #
-# IMPORTANT : le volume /app/data doit être LE MÊME répertoire hôte que celui
-# monté dans data_broker (et main_dashboard).
+# config/ contient config.yml (modèle : config.example.yml) ; il est monté en
+# DOSSIER et en lecture seule. Sans lui : valeurs par défaut + avertissement.
+#
+# IMPORTANT : le volume /app/data doit être LE MÊME répertoire hôte que le
+# data/ du data_broker (celui qui contient cache.db).
 #
 # Le volume data est monté en LECTURE-ÉCRITURE, et non :ro. Ce n'est pas parce
 # que le dashboard modifie les données — il ne fait que lire — mais parce que
@@ -38,7 +42,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
 
 RUN useradd --create-home appuser \
-    && mkdir -p data \
+    && mkdir -p data config \
     && chown -R appuser:appuser /app
 
 USER appuser

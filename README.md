@@ -10,7 +10,7 @@ montre l'instant présent, celui-ci sert à regarder en arrière — records, te
 comparaisons intérieur/extérieur, corrélation consommation ↔ météo.
 
 > **Statut** : projet personnel, publié tel quel. Il fonctionne sur mon installation ;
-> l'adapter à la vôtre demande de décrire vos pièces et vos capteurs dans `config.py`.
+> l'adapter à la vôtre demande de décrire vos pièces et vos capteurs dans `config.yml`.
 
 ---
 
@@ -20,6 +20,7 @@ comparaisons intérieur/extérieur, corrélation consommation ↔ météo.
 - [Les cinq onglets](#les-cinq-onglets)
 - [Installation](#installation)
 - [Configuration](#configuration)
+- [Profils homeOS](#profils-homeos)
 - [Utilisation](#utilisation)
 - [Backfill des données météo](#backfill-des-données-météo)
 - [Docker](#docker)
@@ -124,8 +125,24 @@ un appareil précis — l'API NextDNS expose les mêmes compteurs filtrés par `
 
 ## Installation
 
-Prérequis : Python 3.10+ (testé sur 3.10 et 3.12), et une base `cache.db` alimentée par
-`data_broker`.
+### Par le store homeOS (cas normal)
+
+Le portail homeOS l'installe depuis son store (fiche `extended_dashboard` du catalogue,
+dans le dépôt du portail) : il dépend de `data_broker`, installé avant lui. L'assistant
+propose le port (8070) et un formulaire pour `config.yml`, généré depuis
+[`config.schema.json`](config.schema.json). Le compose produit monte :
+
+| Hôte (dossier du service) | Conteneur | Rôle |
+|---|---|---|
+| `./config` | `/app/config:ro` | `config.yml`, édité depuis le portail |
+| `../data_broker/data` | `/app/data` | `cache.db` du data_broker (voir [Docker](#docker) : pas de `:ro`) |
+
+Le dashboard n'a aucun état propre : rien à sauvegarder ni à reprendre de son côté
+(la base appartient au data_broker).
+
+### À la main (développement)
+
+Prérequis : Python 3.12, et une base `cache.db` alimentée par `data_broker`.
 
 ```bash
 git clone <url-du-dépôt> extended_dashboard
@@ -134,13 +151,14 @@ cd extended_dashboard
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 
-cp config.example.py config.py
-$EDITOR config.py          # décrire vos pièces et vos capteurs
+cp config.example.yml config.yml
+$EDITOR config.yml         # décrire vos pièces et vos capteurs
 
 python app.py              # http://<hôte>:8070
 ```
 
-Trois dépendances seulement : `dash`, `plotly`, `gunicorn`.
+Dépendances : `dash`, `plotly`, `gunicorn`, `paho-mqtt` (annonce au portail), `pyyaml`
+et `jsonschema` (lecture et validation de `config.yml`).
 
 `data/` doit pointer sur le répertoire contenant `cache.db` — le même que celui utilisé
 par `data_broker`. Un lien symbolique convient (`ln -s /chemin/partagé/data data`).
@@ -149,22 +167,40 @@ par `data_broker`. Un lien symbolique convient (`ln -s /chemin/partagé/data dat
 
 ## Configuration
 
-Tout est dans `config.py`, copié depuis `config.example.py`. **`config.py` n'est jamais
-versionné** (voir [Vie privée](#vie-privée-et-publication)).
+Les réglages vivent dans **`config.yml`** (YAML commenté), décrit par
+[`config.schema.json`](config.schema.json) ; le modèle commenté de toutes les clés est
+[`config.example.yml`](config.example.yml). La fiche du catalogue du portail reprend ces
+deux fichiers **à l'identique** (vérifié par `tests/test_config.py` quand le dépôt du
+portail est à côté) : toute modification se fait ici, puis se recopie dans la fiche.
+
+`config.py` n'est plus un fichier de réglages : c'est le **chargeur versionné**. Il lit
+`config.yml` avec `homeos_config.py` (copié tel quel depuis le portail), le valide, et
+pose les constantes historiques (`HOME_NAME`, `ROOMS`…) pour le code qui fait
+`import config as CFG`.
+
+**Où est lu `config.yml`** : `HOMEOS_CONFIG_FILE` s'il est défini ; sinon `./config.yml`
+à la racine du dépôt s'il existe (développement) ; sinon `/app/config/config.yml`
+(conteneur). **Fichier absent** : valeurs par défaut (celles de `config.example.yml`) et
+un avertissement, le dashboard démarre. **Config invalide** (clé inconnue, mauvais type,
+YAML cassé) : un message en français qui donne le chemin de la clé, par exemple
+`alerts.plant_water_min : « beaucoup » n'est pas un nombre`, puis arrêt (code 3, que
+gunicorn traite comme un échec de démarrage au lieu de relancer en boucle) — sans trace
+Python.
 
 | Clé | Rôle |
 |-----|------|
-| `HOME_NAME` | nom affiché dans la barre du haut |
-| `DASH_HOST`, `DASH_DEBUG` | interface d'écoute, mode debug Dash |
-| `DATA_BROKER_PORT`, `MAIN_DASHBOARD_PORT`, `EXTENDED_DASHBOARD_PORT` | ports des trois services |
-| `*_URL` | à renseigner seulement si un service tourne sur un autre hôte |
-| `ALERT_*` | seuils des indicateurs de l'accueil |
-| `ELECTRICITY_PRICE_KWH` | prix du kWh TTC, pour la bascule kWh ⇄ € |
-| `ROOMS` | pièces et capteurs — voir ci-dessous |
-| `ZIGBEE_DEVICES` | `friendly_name` Zigbee2MQTT → pièce / plante / fenêtre |
+| `home_name` | nom affiché dans la barre du haut |
+| `alerts.plant_water_min` | seuil d'arrosage des plantes (%) |
+| `electricity.price_kwh` | prix du kWh TTC, pour la bascule kWh ⇄ € |
+| `rooms` | pièces et capteurs — voir ci-dessous |
+| `zigbee_devices` | `friendly_name` Zigbee2MQTT → pièce / plante / fenêtre (seules les plantes sont lues ici) |
+| `mqtt.*` | broker de l'annonce au portail, **hors homeOS** seulement |
+| `server.*` | `host`, `port`, `debug` du lancement direct `python app.py` |
 
-Ce fichier est **partagé par les trois services** : chacun y lit son propre port.
-`extended_dashboard` écoute sur `EXTENDED_DASHBOARD_PORT`.
+**Le déploiement prime** : installé par homeOS, le compose pose `HOMEOS_MQTT_HOST`,
+`HOMEOS_MQTT_PORT` (broker) et `HOMEOS_PUBLIC_PORT` (port hôte annoncé au portail), qui
+remplacent `mqtt.host`, `mqtt.port` et `server.port`. En conteneur, gunicorn écoute
+toujours sur 8070.
 
 ### Pièces intérieures et extérieures
 
@@ -172,20 +208,57 @@ Une pièce dont l'identifiant commence par `ext-` ou `ext_` est un emplacement
 **extérieur** : exclue des moyennes intérieures de l'accueil, et tracée comme
 « extérieur » dans l'onglet Capteurs. C'est la seule convention à connaître.
 
-```python
-ROOMS = [
-    ("salon", "Salon", "cyan", [
-        ("salon-temp",  "Température", "--°C", "cyan", "SNZB-02P · Zigbee2MQTT"),
-        ("salon-hygro", "Hygrométrie", "-- %", "cyan", "SNZB-02P · Zigbee2MQTT"),
-    ]),
-    ("ext-terrasse", "Terrasse", "cyan_dim", [
-        ("ext-terrasse-temp", "Température", "--°C", "cyan_dim", "SNZB-02P · Zigbee2MQTT"),
-    ]),
-]
+```yaml
+rooms:
+  - id: salon
+    name: Salon
+    color: cyan
+    sensors:
+      - {id: salon-temp, label: Température, placeholder: "--°C", color: cyan, source: "SNZB-02P · Zigbee2MQTT"}
+      - {id: frigo-temp, label: Frigo, type: fridge}     # appareil : affiché à part
+  - id: ext-terrasse
+    name: Terrasse
+    color: cyan_dim
+    sensors:
+      - {id: ext-terrasse-temp, label: Température, placeholder: "--°C", color: cyan_dim}
 ```
 
-`ROOMS` et `ZIGBEE_DEVICES` doivent correspondre à ceux de `data_broker/config.py` :
+Capteur : `id` et `label` obligatoires ; `placeholder`, `color`, `source` facultatifs ;
+`landing_pos` (utilisé par le main_dashboard) et `type` (`fridge`, `freezer`… : un
+appareil, et non un capteur de pièce) facultatifs.
+
+`rooms` et `zigbee_devices` doivent correspondre à ceux de la config du `data_broker` :
 c'est lui qui nomme les séries écrites en base.
+
+### Reprendre un ancien `config.py`
+
+L'ancien `config_dashboard.py` (partagé par les trois services) se convertit en
+`config.yml` :
+
+```bash
+python3 tools/convert_config.py /chemin/config_dashboard.py config.yml
+```
+
+Seules les constantes lues par ce dashboard sont reprises (les autres, dont les clés
+d'API du data_broker, sont ignorées et leurs **noms** listés) ; `ROOMS` devient la liste
+d'objets ci-dessus ; un fichier de sortie existant n'est jamais écrasé. L'ancien fichier
+est exécuté (`runpy`) : ne convertir que le sien. Le résultat se colle ensuite dans
+l'éditeur de configuration du portail.
+
+---
+
+## Profils homeOS
+
+La page charge le sélecteur de profil du portail (`profile-picker.js`, balise produite
+par `homeos_profiles.picker_tag("extended_dashboard")`, insérée dans le `<head>`). Il
+reprend `?hos_profile=<id>` des liens du portail dans un cookie propre au service, ou
+propose « Qui est-ce ? », et expose `window.homeos.profile`. Sans `HOMEOS_PORTAL_URL`,
+aucune balise ; portail injoignable, la page s'affiche normalement (le script est chargé
+par le navigateur, le serveur n'appelle jamais le portail).
+
+Ce dashboard n'a qu'un thème : la préférence globale `theme` est ignorée, et il n'a pas
+encore de préférences propres (elles iraient sous le scope `extended_dashboard`).
+`homeos_profiles.py` est copié tel quel depuis le portail.
 
 ---
 
@@ -267,10 +340,13 @@ GitHub Container Registry à chaque push — voir [Intégration continue](#inté
 ```bash
 docker run -d --name homeos-extended-dashboard \
   -p 8070:8070 \
-  -v $(pwd)/config.py:/app/config.py:ro \
+  -v $(pwd)/config:/app/config:ro \
   -v /chemin/partagé/homeos-data:/app/data \
   ghcr.io/<utilisateur>/<dépôt>:latest
 ```
+
+`config/` contient `config.yml` ; il est monté **en dossier** (un montage de fichier
+garderait l'ancien inode quand le portail le remplace).
 
 Ou construite localement :
 
@@ -278,8 +354,9 @@ Ou construite localement :
 docker build -t homeos-extended-dashboard .
 ```
 
-Aucune dépendance système. `config.py` et le contenu de `data/` sont exclus de l'image
-par [`.dockerignore`](.dockerignore) : ils se montent au lancement.
+Aucune dépendance système. `config.yml`, `config/` et le contenu de `data/` sont exclus
+de l'image par [`.dockerignore`](.dockerignore) : ils se montent au lancement.
+(`config.py`, le chargeur, est dans l'image.)
 
 **Droits sur le volume `data`.** Le conteneur tourne en `appuser` (uid 1000) : le
 répertoire hôte doit lui être accessible en écriture. Si l'hôte utilise un autre uid,
@@ -312,14 +389,15 @@ Deux jobs, le second dépendant du premier :
 
 1. **`pytest`** — la suite complète, plus une seconde passe sous `Asia/Kolkata` et
    `Australia/Lord_Howe` (le runner est en UTC, ces fuseaux couvrent les décalages non
-   entiers). `config.py` est recréé depuis le modèle, puisqu'il n'est pas versionné.
+   entiers). Sans `config.yml`, les tests tournent sur les valeurs par défaut.
 2. **`build & push`** — QEMU + Buildx, puis dans l'ordre :
    - build `amd64` chargé localement, pour pouvoir **lancer** l'image ;
    - **test de démarrage** : gunicorn doit répondre 200, la page doit contenir le
-     titre `HomeOS Extended v…` (preuve que `config.py` a été lu et le layout
-     construit), et le démarrage doit être **exempt de WARNING/ERROR** — sans quoi une
+     titre `HomeOS Extended v…` (preuve que `config.yml` — monté en `config/:ro` depuis
+     le modèle — a été lu et le layout construit), et le démarrage doit être **exempt de WARNING/ERROR** — sans quoi une
      base inaccessible passerait inaperçue et le dashboard serait vide ;
-   - **contrôle de fuite** : `config.py` absent de l'image et `/app/data` vide ;
+   - **contrôle de fuite** : ni `config.yml` ni `/app/config` rempli dans l'image, et
+     `/app/data` vide ;
    - build multi-arch final et publication.
 
 Le cache Buildx (`type=gha`) est partagé entre les deux builds : la variante `amd64`
@@ -336,8 +414,13 @@ variable `PLATFORMS` en tête de workflow — au prix d'un build QEMU supplémen
 ## Structure du code
 
 ```
-app.py                        entrée Dash + WSGI (app:server)
-config.example.py             modèle de configuration à copier
+app.py                        entrée Dash + WSGI (app:server), sélecteur de profil
+config.py                     chargeur : config.yml → constantes historiques (CFG.*)
+config.example.yml            modèle commenté de config.yml (= config_default de la fiche)
+config.schema.json            JSON Schema de config.yml (= config_schema de la fiche)
+homeos_config.py              SDK de config homeOS (copie du portail, ne pas modifier)
+homeos_profiles.py            SDK des profils homeOS (copie du portail, ne pas modifier)
+homeos_announce.py            annonce au registre du portail (copie du portail)
 modules/
   ext_layout.py               arborescence des composants : topbar, nav, 5 pages
   ext_callbacks.py            tous les @callback + constructeurs de figures Plotly
@@ -353,6 +436,7 @@ homeos-theme.lock.json        version et empreintes de la copie de la charte
 tools/
   fetch_weather_history.py    backfill météo (le seul script à sortir du LAN)
   import_weather_daily.py     import texte → base, stand-alone
+  convert_config.py           ancien config.py → config.yml (bascule)
 tests/                        pytest
 ```
 
@@ -425,8 +509,13 @@ pip install -r requirements-dev.txt
 pytest
 ```
 
-97 tests, sans réseau ni base réelle : les agrégations tournent sur des données
-synthétiques, les lectures sur une `DataCache` temporaire (`tmp_path`).
+120 tests, sans réseau : les agrégations tournent sur des données synthétiques, les
+lectures sur une `DataCache` temporaire (`tmp_path`). La config (`test_config.py`), le
+sélecteur de profil (`test_profiles.py`) et la conversion d'un ancien `config.py`
+(`test_convert_config.py`, sur un fichier **fictif**) se testent dans des
+sous-processus, `config.py` n'étant lu qu'une fois à l'import. Quand le dépôt du portail
+est à côté (`../portal`), les tests vérifient aussi que la fiche du catalogue et les SDK
+copiés sont identiques aux fichiers du dépôt.
 
 Les tests de regroupement journalier sont indépendants du fuseau de la machine —
 vérifiés sous `UTC`, `America/New_York`, `Asia/Kolkata`, `Australia/Lord_Howe` et
@@ -443,8 +532,9 @@ TZ=UTC pytest tests/test_ext_data.py
 Ce dépôt décrit un logement réel. Ce qui **ne doit jamais être commité** est listé dans
 [`.gitignore`](.gitignore) :
 
-- **`config.py`** — nom du logement, liste des pièces, `friendly_name` des appareils
-  Zigbee. Partir de `config.example.py`, qui ne contient que des exemples génériques.
+- **`config.yml`** (et `config/`) — nom du logement, liste des pièces, `friendly_name`
+  des appareils Zigbee. Partir de `config.example.yml`, qui ne contient que des exemples
+  génériques. `config.py`, lui, est le chargeur : versionné, sans aucune donnée.
 - **`data/`** — `cache.db` (tout l'historique : températures, consommation électrique,
   appareils du LAN) et `weather_daily_mean.txt`, dont le contenu trahit la localisation.
   Le motif est présent sous les deux formes (`data` et `data/`) car dans un déploiement
@@ -478,6 +568,6 @@ logement, en clair.
   trois services HomeOS, et la table ISO-2 → ISO-3 existe aussi dans `main_dashboard`.
   Ces fichiers gagneraient à devenir un paquet partagé ; en l'état, toute modification
   doit être répercutée à la main. (Le style, lui, vient de la charte homeOS commune,
-  `SmartHome/[prod] homeos_theme`, propagée par son `sync.py`.)
+  `homeOS/prod/homeos_theme`, propagée par son `sync.py`.)
 - **Carte mondiale** — pays de *destination* du trafic DNS, et non de provenance
   (limite de l'API NextDNS), et volume total, pas seulement les requêtes bloquées.

@@ -1,0 +1,62 @@
+# Extended Dashboard — configuration (config.yml)
+#
+# Réglages d'affichage seulement : ce dashboard n'a aucune connexion externe et
+# ne fait que lire data/cache.db, alimentée par le data_broker. Pas de secret
+# ici (sauf un éventuel mot de passe MQTT hors homeOS).
+#
+# Installé par homeOS : ce fichier s'édite depuis le portail (Installés →
+# Configuration). Le broker MQTT et le port public viennent du déploiement et
+# priment sur ce fichier. Toute clé absente prend sa valeur par défaut.
+
+# Nom affiché dans la barre du haut.
+home_name: Mon Appartement
+
+# Seuils des indicateurs (onglets Accueil et Plantes).
+alerts:
+  plant_water_min: 20        # humidité du sol (%) sous laquelle une plante est à arroser
+
+# Tarif de l'électricité (bouton kWh ⇄ € de l'onglet Énergie).
+electricity:
+  price_kwh: 0.1927          # € TTC
+
+# Pièces et capteurs — doivent correspondre à ceux du data_broker (c'est lui
+# qui nomme les séries écrites en base). Une pièce dont l'id commence par
+# « ext- » ou « ext_ » est un emplacement EXTÉRIEUR : exclue des moyennes
+# intérieures, tracée comme « extérieur » dans l'onglet Capteurs.
+# Capteur : id et label obligatoires ; placeholder, color, source facultatifs ;
+# landing_pos (main_dashboard) et type (fridge, freezer… : appareil) facultatifs.
+rooms:
+  - id: salon
+    name: Salon
+    color: cyan
+    sensors:
+      - {id: salon-temp, label: Température, placeholder: "21.4°C", color: cyan, source: "DHT22 · RPi Zero W #1"}
+      - {id: salon-hygro, label: Hygrométrie, placeholder: "58 %", color: yellow, source: "DHT22 · RPi Zero W #1"}
+  - id: bureau
+    name: Bureau
+    color: green
+    sensors:
+      - {id: bureau-temp, label: Température, placeholder: "--°C", color: green, source: "DHT22 · RPi Zero W #2"}
+      - {id: bureau-lux, label: Luminosité, placeholder: "-- lx", color: cyan, source: "BH1750 · RPi Zero W #2"}
+
+# Appareils Zigbee2MQTT (friendly_name → pièce / plante / fenêtre), comme dans
+# le data_broker. Ce dashboard n'en lit que les plantes. Exemples :
+#   capteur-salon: {room: salon, type: snzb02p}
+#   plante-salon: {plant: plante-salon}
+#   fenetre-salon: {window: salon}
+zigbee_devices: {}
+
+# Broker MQTT pour l'annonce au portail, hors homeOS seulement : une fois
+# installé par homeOS, HOMEOS_MQTT_HOST / HOMEOS_MQTT_PORT priment.
+mqtt:
+  host: localhost
+  port: 1883
+  username: ""
+  password: ""
+
+# Lancement direct (python app.py), en développement. En conteneur, gunicorn
+# écoute sur 8070 et le port annoncé vient de HOMEOS_PUBLIC_PORT.
+server:
+  host: 0.0.0.0
+  port: 8070
+  debug: false

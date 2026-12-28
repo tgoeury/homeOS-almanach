@@ -48,7 +48,7 @@ def test_starts_without_config(tmp_path):
     res = run_py(
         "import app\n"
         "r = app.server.test_client().get('/')\n"
-        "print(r.status_code, 'HomeOS Extended v' in r.get_data(as_text=True))\n",
+        "print(r.status_code, 'HomeOS Almanach v' in r.get_data(as_text=True))\n",
         HOMEOS_CONFIG_FILE=str(tmp_path / "absent.yml"),
     )
     assert res.returncode == 0, res.stderr
@@ -72,7 +72,7 @@ def test_config_file_is_read(tmp_path):
     ]
     assert c["ZIGBEE_DEVICES"] == {"plante-salon": {"plant": "plante-salon"}}
     # Valeurs non fournies : défauts du service.
-    assert c["EXTENDED_DASHBOARD_PORT"] == 8070
+    assert c["ALMANACH_PORT"] == 8070
 
 
 def test_rooms_feed_ext_data(tmp_path):
@@ -94,7 +94,7 @@ def test_deployment_env_wins(tmp_path):
                          HOMEOS_PUBLIC_PORT="8071")
     assert c["MQTT_BROKER_HOST"] == "192.168.1.19"
     assert c["MQTT_BROKER_PORT"] == 1883
-    assert c["EXTENDED_DASHBOARD_PORT"] == 8071
+    assert c["ALMANACH_PORT"] == 8071
 
 
 def test_retired_links_key_is_ignored(tmp_path):
@@ -153,7 +153,7 @@ def test_example_is_valid_and_equals_defaults():
 
 
 def _catalog_entry():
-    path = PORTAL / "app" / "catalog" / "extended_dashboard.yml"
+    path = PORTAL / "app" / "catalog" / "almanach.yml"
     if not path.is_file():
         pytest.skip("dépôt du portail absent : cohérence avec la fiche non vérifiée")
     return yaml.safe_load(path.read_text(encoding="utf-8"))
@@ -166,7 +166,7 @@ def test_catalog_entry_matches_repo():
     assert entry["config_schema"] == schema
     assert entry["config_default"] == (ROOT / "config.example.yml").read_text(encoding="utf-8")
     assert entry["ports"] == {"http": 8070}
-    assert entry["depends_on"] == ["data_broker"]
+    assert entry["depends_on"] == ["ruche"]
 
 
 def test_schema_documents_every_property():

@@ -1,25 +1,25 @@
 # syntax=docker/dockerfile:1
 #
-# HomeOS extended_dashboard — dashboard d'analyse avancée, lecture seule sur
+# HomeOS Almanach — dashboard d'analyse avancée, lecture seule sur
 # data/cache.db. Aucune dépendance système particulière (pas de nmap/VLC/ffmpeg).
 # Multi-arch : linux/amd64 (PC Ubuntu 22) et linux/arm64 (RPi 3 avec OS 64-bit)
 #
 # Build image locale :
-#   docker build -t homeos-extended-dashboard .
+#   docker build -t homeos-almanach .
 #
 # Installation normale : par le store du portail homeOS (fiche
-# extended_dashboard du catalogue). Lancement à la main :
-#   docker run -d --name homeos-extended-dashboard \
+# Almanach du catalogue). Lancement à la main :
+#   docker run -d --name homeos-almanach \
 #     -p 8070:8070 \
 #     -v $(pwd)/config:/app/config:ro \
-#     -v /home/pi/homeos/services/data_broker/data:/app/data \
-#     homeos-extended-dashboard
+#     -v /home/pi/homeos/services/ruche/data:/app/data \
+#     homeos-almanach
 #
 # config/ contient config.yml (modèle : config.example.yml) ; il est monté en
 # DOSSIER et en lecture seule. Sans lui : valeurs par défaut + avertissement.
 #
 # IMPORTANT : le volume /app/data doit être LE MÊME répertoire hôte que le
-# data/ du data_broker (celui qui contient cache.db).
+# data/ de Ruche (celui qui contient cache.db).
 #
 # Le volume data est monté en LECTURE-ÉCRITURE, et non :ro. Ce n'est pas parce
 # que le dashboard modifie les données — il ne fait que lire — mais parce que
@@ -27,7 +27,7 @@
 # cache.db-wal et cache.db-shm même pour une simple lecture. Avec un montage
 # :ro, toute requête échoue sur « attempt to write a readonly database »
 # (`immutable=1` lèverait l'erreur mais suppose un fichier figé, ce qui est faux
-# tant que data_broker écrit).
+# tant que Ruche écrit).
 
 FROM python:3.12-slim
 

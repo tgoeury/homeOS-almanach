@@ -26,7 +26,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  IMAGE: ghcr.io/${{ github.repository }}
+  IMAGE: ghcr.io/${{ github.repository_owner }}/homeos-almanach
   # linux/arm64 vise le Raspberry Pi sous OS 64 bits. Pour un RPi en 32 bits
   # (Raspberry Pi OS armhf), ajouter linux/arm/v7 — au prix d'un build QEMU
   # supplémentaire, nettement plus lent.
@@ -104,7 +104,7 @@ jobs:
             type=ref,event=pr
             type=sha,format=short
           labels: |
-            org.opencontainers.image.title=HomeOS extended_dashboard
+            org.opencontainers.image.title=HomeOS Almanach
             org.opencontainers.image.description=Dashboard d'analyse historique pour installation domotique auto-hébergée
 
       # Build amd64 seul, chargé dans le démon local, pour pouvoir le LANCER.
@@ -116,7 +116,7 @@ jobs:
           context: .
           platforms: linux/amd64
           load: true
-          tags: homeos-extended-dashboard:ci
+          tags: homeos-almanach:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -128,13 +128,13 @@ jobs:
           # (appuser, uid 1000) alors que le runner tourne en uid 1001 — et
           # SQLite a besoin d'écrire cache.db-wal/-shm même pour lire.
           mkdir -p ci-data && chmod 777 ci-data
-          # config.yml monté en dossier :ro, comme le fait le deployer homeOS.
+          # config.yml monté en dossier :ro, comme le fait Majordome.
           mkdir -p ci-config && cp config.example.yml ci-config/config.yml
 
           docker run -d --name smoke -p 8070:8070 \
             -v "$PWD/ci-config:/app/config:ro" \
             -v "$PWD/ci-data:/app/data" \
-            homeos-extended-dashboard:ci
+            homeos-almanach:ci
 
           for i in $(seq 1 30); do
             if [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8070/)" = "200" ]; then
@@ -152,7 +152,7 @@ jobs:
 
           # Le titre de la page contient la version et le nom du logement :
           # sa présence prouve que la config a bien été lue et le layout construit.
-          curl -s http://127.0.0.1:8070/ | grep -q 'HomeOS Extended v' \
+          curl -s http://127.0.0.1:8070/ | grep -q 'HomeOS Almanach v' \
             || { echo "::error::page servie inattendue"; exit 1; }
           echo "✓ layout rendu"
 
@@ -176,7 +176,7 @@ jobs:
       # (config.py est le chargeur versionné : sa présence est normale.)
       - name: Vérifier l'absence de données personnelles
         run: |
-          docker run --rm --entrypoint sh homeos-extended-dashboard:ci \
+          docker run --rm --entrypoint sh homeos-almanach:ci \
             -c 'test ! -f /app/config.yml && test -z "$(ls -A /app/config 2>/dev/null)" && test -z "$(ls -A /app/data 2>/dev/null)"' \
             || { echo "::error::config.yml ou des données sont embarqués dans l image"; exit 1; }
           echo "✓ ni config.yml ni données embarquées"

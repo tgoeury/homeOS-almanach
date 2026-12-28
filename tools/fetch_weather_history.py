@@ -8,11 +8,11 @@ archive OpenMeteo (réanalyse ERA5, sans clé API) et les persiste :
      réimportable par tools/import_weather_daily.py, sans re-solliciter l'API.
 
 Pourquoi ce script existe : la série météo temps réel (weather_temperature, 10 min)
-ne démarre qu'à la mise en service du data_broker, alors que la série enedis_daily
+ne démarre qu'à la mise en service de Ruche, alors que la série enedis_daily
 remonte plusieurs années. Sans backfill, la courbe de température superposée aux
 graphes de l'onglet Énergie ne couvre qu'une fraction de l'historique de conso.
 
-C'est un OUTIL PONCTUEL, exécuté à la main : extended_dashboard lui-même n'a
+C'est un OUTIL PONCTUEL, exécuté à la main : Almanach lui-même n'a
 aucune connexion externe (il ne lit que cache.db). Bonne pratique API : par
 défaut on ne télécharge QUE les jours absents de la base, et le fichier texte
 permet de repeupler une base sans refetch.
@@ -23,7 +23,7 @@ Usage :
     python3 tools/fetch_weather_history.py --force               # refetch la plage entière
     python3 tools/fetch_weather_history.py --dry-run             # n'écrit rien
 
-Coordonnées et fuseau : lus dans data_broker/config.py (GEO_LATITUDE,
+Coordonnées et fuseau : lus dans ruche/config.py (GEO_LATITUDE,
 GEO_LONGITUDE, GEO_TIMEZONE), ou passés en --lat/--lon/--tz. Aucune coordonnée
 n'est codée en dur ici — ce fichier est versionné, la position du logement est
 une donnée personnelle et reste dans config.py (non versionné).
@@ -44,7 +44,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive"
 SERIES_NAME = "weather_temperature_daily_mean"
-LIVE_SERIES = "weather_temperature"        # série 10 min alimentée par data_broker
+LIVE_SERIES = "weather_temperature"        # série 10 min alimentée par Ruche
 ENEDIS_SERIES = "enedis_daily"
 SOURCE      = "openmeteo-archive"
 UNIT        = "°C"
@@ -71,16 +71,16 @@ CHUNK_DAYS = 366
 
 def resolve_location() -> tuple[float | None, float | None, str]:
     """
-    Lit GEO_LATITUDE/GEO_LONGITUDE/GEO_TIMEZONE dans data_broker/config.py.
+    Lit GEO_LATITUDE/GEO_LONGITUDE/GEO_TIMEZONE dans ruche/config.py.
     (None, None, DEFAULT_TZ) si le fichier est absent ou illisible : l'appelant
     exige alors --lat/--lon.
     """
-    cfg = PROJECT_ROOT.parent / "data_broker" / "config.py"
+    cfg = PROJECT_ROOT.parent / "ruche" / "config.py"
     if not cfg.is_file():
         return None, None, DEFAULT_TZ
     ns: dict = {}
     try:
-        # exec plutôt qu'import : data_broker/config.py n'est pas sur le sys.path
+        # exec plutôt qu'import : ruche/config.py n'est pas sur le sys.path
         # et importe potentiellement des modules absents de cet environnement.
         # Seules les lignes GEO_* sont extraites puis évaluées.
         code = "\n".join(
@@ -256,9 +256,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--start", type=date.fromisoformat, help="premier jour (défaut : début de enedis_daily)")
     ap.add_argument("--end",   type=date.fromisoformat, help="dernier jour (défaut : aujourd'hui - 6 j)")
     ap.add_argument("--lat", type=float, default=lat,
-                    help="latitude (défaut : GEO_LATITUDE de data_broker/config.py)")
+                    help="latitude (défaut : GEO_LATITUDE de ruche/config.py)")
     ap.add_argument("--lon", type=float, default=lon,
-                    help="longitude (défaut : GEO_LONGITUDE de data_broker/config.py)")
+                    help="longitude (défaut : GEO_LONGITUDE de ruche/config.py)")
     ap.add_argument("--tz",  default=tz)
     ap.add_argument("--force", action="store_true", help="retélécharger même les jours déjà couverts")
     ap.add_argument("--dry-run", action="store_true", help="afficher le plan sans appeler l'API ni écrire")
@@ -266,7 +266,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.lat is None or args.lon is None:
         print("Coordonnées introuvables : renseigner GEO_LATITUDE/GEO_LONGITUDE dans "
-              "data_broker/config.py, ou passer --lat et --lon.", file=sys.stderr)
+              "ruche/config.py, ou passer --lat et --lon.", file=sys.stderr)
         return 2
 
     d_start, d_end = default_range(args.db)

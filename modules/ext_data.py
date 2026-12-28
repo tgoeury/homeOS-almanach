@@ -1,8 +1,8 @@
 """
-HomeOS extended_dashboard — modules/ext_data.py
-Couche de lecture de données pour l'ensemble des onglets : extended_dashboard
+HomeOS Almanach — modules/ext_data.py
+Couche de lecture de données pour l'ensemble des onglets : Almanach
 n'a aucune connexion externe, il lit exclusivement data/cache.db (alimentée
-par le processus indépendant data_broker).
+par le processus indépendant Ruche).
 
 Deux familles de fonctions :
   - Agrégation pure (aggregate_daily_ohlc, rollup_monthly, rollup_yearly) —
@@ -26,7 +26,7 @@ from modules.data_cache import data_cache
 
 # Une pièce dont l'id commence par un de ces préfixes est un emplacement
 # extérieur (terrasse, entrée, parking…) et non une pièce du logement.
-# Même convention que home_model/config.py::OUTDOOR_KEY_PREFIXES.
+# Même convention qu'athanor/config.py::OUTDOOR_KEY_PREFIXES.
 OUTDOOR_ROOM_PREFIXES = ("ext-", "ext_")
 
 
@@ -55,7 +55,7 @@ def _sensor_type(sensor: tuple) -> str:
     sensor_type d'un capteur de CFG.ROOMS ("room" par défaut). Les champs
     optionnels landing_pos (int) et sensor_type (str) suivent l'unité et sont
     reconnus par leur type, pas par leur position — même règle que
-    main_dashboard/modules/dashboard_layout.py::_resolve_sensor.
+    belvedere/modules/dashboard_layout.py::_resolve_sensor.
     """
     for opt in sensor[5:]:
         if isinstance(opt, str):
@@ -72,7 +72,7 @@ def list_appliances() -> list[tuple[str, str, str]]:
     appliance_id est le sensor_id privé de son suffixe de champ ("frigo-temp" →
     "frigo") : un appareil a ses propres séries sensor_<appliance_id>_<champ>,
     distinctes de celles de la pièce qui l'héberge (cf. ZIGBEE_DEVICES
-    {"room": "frigo"} côté data_broker). Même convention que main_dashboard.
+    {"room": "frigo"} côté Ruche). Même convention que Belvédère.
     """
     return [
         (sensor[0].rsplit("-", 1)[0], sensor[1], room_name)
@@ -124,7 +124,7 @@ def room_series(room_id: str, field: str, since_ts: float | None = None,
 # Un jour passé ne change plus ; sans ce cache, l'onglet Capteurs relisait et
 # réagrégeait un mois de mesures de toutes les pièces à chaque tick de 30 s.
 _closed_days: dict[str, dict[date, tuple | None]] = defaultdict(dict)
-# Marge après minuit : data_broker peut déplacer le dernier point de la veille
+# Marge après minuit : Ruche peut déplacer le dernier point de la veille
 # (valeur stable, cf. sensor_store._buf_step) tant qu'il n'en a pas reçu d'autre.
 _DAY_CLOSED_AFTER_S = 6 * 3600
 
@@ -165,7 +165,7 @@ def room_mean(room_ids: list[str], field: str, since_ts: float, until_ts: float)
 
 
 # {série: (date du calcul complet, date du dernier point vu, extrema)}. Le calcul
-# complet revient chaque heure pour oublier les records purgés par data_broker.
+# complet revient chaque heure pour oublier les records purgés par Ruche.
 _extremes_cache: dict[str, tuple[float, float, dict | None]] = {}
 _EXTREMES_FULL_S = 3600
 
@@ -201,7 +201,7 @@ def weather_series(field: str, since_ts: float | None = None,
 
 # Série des moyennes journalières extérieures : un point par jour, remontant
 # aussi loin que la conso Enedis grâce au backfill OpenMeteo archive
-# (extended_dashboard/tools/fetch_weather_history.py).
+# (almanach/tools/fetch_weather_history.py).
 WEATHER_DAILY_MEAN_SERIES = "weather_temperature_daily_mean"
 
 
@@ -212,7 +212,7 @@ def weather_daily_means() -> dict[date, float]:
     Deux sources complémentaires, la plus fine gagnant :
       1. WEATHER_DAILY_MEAN_SERIES — backfill archive (1 point/jour, plusieurs
          années, mais publié avec ~5 jours de retard) ;
-      2. weather_temperature — série temps réel du data_broker (10 min), agrégée
+      2. weather_temperature — série temps réel de Ruche (10 min), agrégée
          par jour ; elle seule couvre les jours récents.
     Les jours mesurés en direct écrasent l'archive : mêmes conditions, mais
     mesures locales plutôt que réanalyse à la maille.
@@ -239,7 +239,7 @@ def network_series(name: str, since_ts: float | None = None,
 
 # ── DNS : portée globale ou par appareil ──────────────────────────────────────
 # L'API NextDNS expose les mêmes métriques globalement et filtrées par appareil
-# (paramètre `device`). data_broker persiste donc, en plus des séries globales,
+# (paramètre `device`). Ruche persiste donc, en plus des séries globales,
 # une déclinaison par appareil suffixée _dev_<id>, et la liste des appareils dans
 # la clé cache network.dns.devices.
 
@@ -249,7 +249,7 @@ DNS_SCOPE_GLOBAL = "__global__"
 def dns_devices() -> list[dict]:
     """
     [{id, name, queries, total, blocked, rate}, …] — appareils vus par NextDNS sur
-    les dernières 24 h, triés par volume décroissant. [] si data_broker n'a pas
+    les dernières 24 h, triés par volume décroissant. [] si Ruche n'a pas
     encore collecté cette clé (version antérieure du broker, ou NextDNS non configuré).
     """
     entry = data_cache.read("network.dns.devices")

@@ -1,6 +1,6 @@
 """
 HomeOS — modules/theme.py
-Thème de l'extended dashboard : la charte graphique homeOS + les constantes propres à ce projet.
+Thème d'Almanach : la charte graphique homeOS + les constantes propres à ce projet.
 
 Palette (CP), polices et helpers de style viennent de modules/homeos_theme.py, copie de
 la charte de référence homeOS/prod/homeos_theme posée par son sync.py : ne pas la

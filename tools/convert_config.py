@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-HomeOS extended_dashboard — tools/convert_config.py
+HomeOS Almanach — tools/convert_config.py
 Convertit un ancien config.py (en pratique le config_dashboard.py partagé par
-les trois services) en config.yml pour extended_dashboard. Sert à la bascule
+les trois services) en config.yml pour Almanach. Sert à la bascule
 vers l'installation par le store homeOS.
 
     python3 tools/convert_config.py ancien_config.py config.yml
@@ -10,7 +10,7 @@ vers l'installation par le store homeOS.
 - L'ancien fichier est exécuté par runpy.run_path : ne convertir qu'un fichier
   de confiance (le sien).
 - Seules les constantes lues par ce dashboard sont reprises ; les autres (clés
-  d'API, identifiants, coordonnées du data_broker…) sont ignorées et listées.
+  d'API, identifiants, coordonnées de Ruche…) sont ignorées et listées.
 - ROOMS (tuples positionnels) devient une liste d'objets rooms/sensors.
 - Le fichier de sortie n'est jamais écrasé.
 
@@ -42,7 +42,7 @@ MAPPING = {
 }
 
 HEADER = """\
-# Extended Dashboard — configuration (config.yml)
+# Almanach — configuration (config.yml)
 # Converti depuis {source} par tools/convert_config.py.
 # Modèle commenté de toutes les clés : config.example.yml du dépôt.
 # Installé par homeOS, HOMEOS_MQTT_HOST / HOMEOS_MQTT_PORT et le port public
@@ -102,7 +102,7 @@ def convert(namespace: dict) -> tuple[dict, list[str]]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="ancien config.py → config.yml d'extended_dashboard")
+    ap = argparse.ArgumentParser(description="ancien config.py → config.yml d'Almanach")
     ap.add_argument("ancien", type=Path, help="ancien config.py (ex. config_dashboard.py)")
     ap.add_argument("nouveau", type=Path, help="config.yml à créer")
     args = ap.parse_args(argv)
@@ -129,7 +129,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"✓ {args.nouveau} écrit ({len(cfg)} sections)")
     if ignored:
         # Noms seulement, jamais les valeurs (l'ancien fichier contient des secrets).
-        print("Constantes ignorées (non lues par extended_dashboard) : " + ", ".join(ignored))
+        print("Constantes ignorées (non lues par Almanach) : " + ", ".join(ignored))
     return 0
 
 

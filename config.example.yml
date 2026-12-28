@@ -1,7 +1,7 @@
-# Extended Dashboard — configuration (config.yml)
+# Almanach — configuration (config.yml)
 #
 # Réglages d'affichage seulement : ce dashboard n'a aucune connexion externe et
-# ne fait que lire data/cache.db, alimentée par le data_broker. Pas de secret
+# ne fait que lire data/cache.db, alimentée par Ruche. Pas de secret
 # ici (sauf un éventuel mot de passe MQTT hors homeOS).
 #
 # Installé par homeOS : ce fichier s'édite depuis le portail (Installés →
@@ -19,12 +19,12 @@ alerts:
 electricity:
   price_kwh: 0.1927          # € TTC
 
-# Pièces et capteurs — doivent correspondre à ceux du data_broker (c'est lui
+# Pièces et capteurs — doivent correspondre à ceux de Ruche (c'est lui
 # qui nomme les séries écrites en base). Une pièce dont l'id commence par
 # « ext- » ou « ext_ » est un emplacement EXTÉRIEUR : exclue des moyennes
 # intérieures, tracée comme « extérieur » dans l'onglet Capteurs.
 # Capteur : id et label obligatoires ; placeholder, color, source facultatifs ;
-# landing_pos (main_dashboard) et type (fridge, freezer… : appareil) facultatifs.
+# landing_pos (Belvédère) et type (fridge, freezer… : appareil) facultatifs.
 rooms:
   - id: salon
     name: Salon
@@ -40,7 +40,7 @@ rooms:
       - {id: bureau-lux, label: Luminosité, placeholder: "-- lx", color: cyan, source: "BH1750 · RPi Zero W #2"}
 
 # Appareils Zigbee2MQTT (friendly_name → pièce / plante / fenêtre), comme dans
-# le data_broker. Ce dashboard n'en lit que les plantes. Exemples :
+# Ruche. Ce dashboard n'en lit que les plantes. Exemples :
 #   capteur-salon: {room: salon, type: snzb02p}
 #   plante-salon: {plant: plante-salon}
 #   fenetre-salon: {window: salon}

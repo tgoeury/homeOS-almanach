@@ -1,10 +1,10 @@
 """
-HomeOS extended_dashboard — modules/geo_iso.py
+HomeOS Almanach — modules/geo_iso.py
 Table ISO-2 → ISO-3 pour la choroplèthe Plotly de l'onglet Réseau.
 
 Raison d'être : NextDNS ne renvoie que des codes pays ISO-2 (champ "code"),
 alors que `locations` d'une trace choropleth n'accepte que de l'ISO-3. Table
-figée plutôt que dépendance à pycountry — extended_dashboard n'a que dash et
+figée plutôt que dépendance à pycountry — Almanach n'a que dash et
 plotly en dépendances.
 """
 

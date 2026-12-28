@@ -12,7 +12,7 @@ _PAGE = (
     "import app\n"
     "r = app.server.test_client().get('/')\n"
     "html = r.get_data(as_text=True)\n"
-    "print(r.status_code, 'profile-picker.js' in html, 'data-service=\"extended_dashboard\"' in html)\n"
+    "print(r.status_code, 'profile-picker.js' in html, 'data-service=\"almanach\"' in html)\n"
 )
 
 

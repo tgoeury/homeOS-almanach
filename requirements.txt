@@ -1,7 +1,7 @@
-# HomeOS extended_dashboard — dépendances Python
+# HomeOS Almanach — dépendances Python
 # pip install -r requirements.txt
 #
-# Pas de nmap/plexapi/onnxruntime ici : extended_dashboard ne fait que lire
+# Pas de nmap/plexapi/onnxruntime ici : Almanach ne fait que lire
 # data/cache.db. Seule connexion externe : l'annonce MQTT au portail homeOS
 # (paho-mqtt, via homeos_announce.py).
 #

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Extended Dashboard — config.yml",
+  "title": "Almanach — config.yml",
   "type": "object",
   "additionalProperties": false,
   "patternProperties": {
@@ -53,7 +53,7 @@
       "type": "array",
       "x-homeos-shared": "maison.pieces",
       "title": "Pièces et capteurs",
-      "description": "Doit correspondre aux pièces du data_broker : c'est lui qui nomme les séries écrites en base. Une pièce dont l'identifiant commence par « ext- » ou « ext_ » est un emplacement extérieur.",
+      "description": "Doit correspondre aux pièces de Ruche : c'est lui qui nomme les séries écrites en base. Une pièce dont l'identifiant commence par « ext- » ou « ext_ » est un emplacement extérieur.",
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -114,8 +114,8 @@
                 },
                 "landing_pos": {
                   "type": "integer",
-                  "title": "Position sur l'accueil du main_dashboard",
-                  "description": "Utilisé par le main_dashboard ; conservé ici pour garder la même liste de capteurs."
+                  "title": "Position sur l'accueil de Belvédère",
+                  "description": "Utilisé par Belvédère ; conservé ici pour garder la même liste de capteurs."
                 },
                 "type": {
                   "type": "string",
@@ -132,7 +132,7 @@
       "type": "object",
       "x-homeos-shared": "maison.zigbee",
       "title": "Appareils Zigbee",
-      "description": "friendly_name Zigbee2MQTT → pièce, plante ou fenêtre ; même contenu que dans le data_broker. Ce dashboard n'en lit que les plantes.",
+      "description": "friendly_name Zigbee2MQTT → pièce, plante ou fenêtre ; même contenu que dans Ruche. Ce dashboard n'en lit que les plantes.",
       "additionalProperties": {
         "type": "object",
         "properties": {
@@ -154,7 +154,7 @@
           "type": {
             "type": "string",
             "title": "Modèle",
-            "description": "Modèle de l'appareil, utilisé par le data_broker (ex. snzb02p)."
+            "description": "Modèle de l'appareil, utilisé par Ruche (ex. snzb02p)."
           }
         }
       }

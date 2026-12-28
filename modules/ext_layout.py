@@ -1,5 +1,5 @@
 """
-HomeOS extended_dashboard — modules/ext_layout.py
+HomeOS Almanach — modules/ext_layout.py
 Layout Dash : topbar, navigation 5 onglets, pages statiques.
 Charte graphique homeOS commune (modules/theme.py → homeos_theme.py, assets/00-homeos-*.css).
 """
@@ -26,8 +26,8 @@ def _topbar() -> html.Div:
     return html.Div([
         html.Div([
             html.Div([
-                html.Span("HOMEOS"),
-                html.Span(" EXTENDED", style={"color": CP["yellow"]}),
+                html.Span("ALMA"),
+                html.Span("NACH", style={"color": CP["yellow"]}),
             ], style={
                 "fontSize": "26px", "fontWeight": "700",
                 "letterSpacing": "calc(3px * var(--hos-tracking))", "color": CP["cyan"], "lineHeight": "1",
@@ -183,7 +183,7 @@ def _page_accueil() -> html.Div:
                 html.Div(id="home-records", style={"display": "flex", "flexDirection": "column", "gap": "6px"}),
             ], style=card_style(accent=CP["yellow"])),
             html.Div([
-                _sec_title("Fraîcheur des données (data_broker)"),
+                _sec_title("Fraîcheur des données (Ruche)"),
                 html.Div(id="home-freshness", style={"display": "flex", "flexDirection": "column", "gap": "6px"}),
             ], style=card_style(accent=CP["green"])),
         ], style={"display": "grid", "gridTemplateColumns": "repeat(auto-fit, minmax(320px, 1fr))",

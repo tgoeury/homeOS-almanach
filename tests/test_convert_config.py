@@ -30,7 +30,7 @@ FAKE = textwrap.dedent('''\
     ALERT_TEMP_MIN = 16.0
     ALERT_PLANT_WATER_MIN = 25
     ELECTRICITY_PRICE_KWH = 0.2
-    # Clés d'autres services (data_broker) : ignorées par la conversion.
+    # Clés d'autres services (Ruche) : ignorées par la conversion.
     NEXTDNS_API_KEY = "cle-fictive-ne-doit-pas-sortir"
     GEO_LATITUDE = 1.5
     ROOMS = [
@@ -69,10 +69,11 @@ def test_convert_config_roundtrip(tmp_path):
     c = config_constants(HOMEOS_CONFIG_FILE=str(new))
     ref = json.loads(json.dumps({k: v for k, v in runpy.run_path(str(old)).items()
                                  if k.isupper()}))
-    for key in ("HOME_NAME", "DASH_HOST", "DASH_DEBUG", "EXTENDED_DASHBOARD_PORT",
+    for key in ("HOME_NAME", "DASH_HOST", "DASH_DEBUG",
                 "MQTT_BROKER_HOST", "MQTT_BROKER_PORT", "ALERT_PLANT_WATER_MIN",
                 "ELECTRICITY_PRICE_KWH", "ZIGBEE_DEVICES"):
         assert c[key] == ref[key], key
+    assert c["ALMANACH_PORT"] == ref["EXTENDED_DASHBOARD_PORT"]   # constante renommée
     # Capteurs : champs optionnels conservés (même ordre), champs manquants complétés.
     assert c["ROOMS"] == ref["ROOMS"]
 

@@ -1,5 +1,5 @@
 """
-HomeOS extended_dashboard — modules/ext_callbacks.py
+HomeOS Almanach — modules/ext_callbacks.py
 Tous les @callback Dash : navigation, horloge, et les 5 onglets d'analyse.
 Lecture exclusive de data/cache.db via modules/ext_data.py — aucune connexion
 externe, aucune écriture (hormis les besoins internes de data_cache lui-même).
@@ -19,7 +19,7 @@ from modules.ext_layout import APPLIANCES, PAGE_IDS, PLANTS, ROOMS, ROOMS_INDOOR
 from modules.geo_iso import ISO2_TO_ISO3
 from modules.theme import CP, FONT_MONO, PLOTLY_THEME, WORLDMAP_HEIGHT
 
-EXT_COLOR = "var(--hos-coral)"          # couleur fixe "extérieur", cohérente avec main_dashboard
+EXT_COLOR = "var(--hos-coral)"          # couleur fixe "extérieur", cohérente avec Belvédère
 BLUE      = "var(--hos-blue)"          # couleur "sous le p75", identique au dashboard historique
 # Les zones extérieures partagent l'accent "cyan_dim" dans config.py, illisible
 # en trait de courbe : on leur attribue une famille de teintes chaudes dérivée
@@ -739,7 +739,7 @@ def update_reseau(_n, start_d, end_d, dns_scope, active_page):
     else:
         dev_name = next((d["name"] for d in ext_data.dns_devices() if d["id"] == scope), scope)
         scope_note = (f"Métriques DNS filtrées sur l'appareil « {dev_name} ». L'historique par "
-                      "appareil ne démarre qu'à la première collecte du data_broker le "
+                      "appareil ne démarre qu'à la première collecte de Ruche le "
                       "supportant — un graphe vide signifie « pas encore d'historique », "
                       "pas « aucun trafic ». « Appareils LAN détectés » reste global (nmap).")
 
@@ -754,7 +754,7 @@ def update_reseau(_n, start_d, end_d, dns_scope, active_page):
             for d in devices
         ]
     else:
-        device_rows = [_empty_note("// Aucune donnée — vérifier data_broker //")]
+        device_rows = [_empty_note("// Aucune donnée — vérifier Ruche //")]
 
     nas_entry = ext_data.latest_value("nas.system", is_history=False)
     nas_vol_entry = ext_data.latest_value("nas.volumes", is_history=False)
@@ -777,7 +777,7 @@ def update_reseau(_n, start_d, end_d, dns_scope, active_page):
                     style=_mono("12px", padding="3px 0"),
                 ))
     else:
-        nas_rows = [_empty_note("// NAS non configuré ou non collecté par data_broker //")]
+        nas_rows = [_empty_note("// NAS non configuré ou non collecté par Ruche //")]
 
     return (fig_total, fig_blocked, fig_rate, fig_devices, fig_worldmap,
             scope_note, device_rows, nas_rows)

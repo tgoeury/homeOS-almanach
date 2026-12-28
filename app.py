@@ -1,9 +1,9 @@
 """
-HomeOS extended_dashboard — app.py
+HomeOS Almanach — app.py
 Dashboard d'analyse avancée : aucune connexion externe, lecture exclusive de
-data/cache.db (alimentée par le processus indépendant data_broker).
+data/cache.db (alimentée par le processus indépendant Ruche).
 Lancement : python app.py
-Accès     : http://<host>:<EXTENDED_DASHBOARD_PORT>  (8070 par défaut)
+Accès     : http://<host>:<ALMANACH_PORT>  (8070 par défaut)
 """
 
 import logging
@@ -26,7 +26,7 @@ from version import APP_VERSION  # noqa: E402
 
 app = Dash(
     __name__,
-    title=f"HomeOS Extended v{APP_VERSION} — {CFG.HOME_NAME}",
+    title=f"HomeOS Almanach v{APP_VERSION} — {CFG.HOME_NAME}",
     update_title=None,
     suppress_callback_exceptions=True,
 )
@@ -36,7 +36,7 @@ app = Dash(
 # service et expose window.homeos.profile. Le script est chargé par le
 # navigateur : un portail injoignable ne bloque jamais la page. Le thème du profil
 # (global.theme) est appliqué par assets/00-homeos-theme.js, copie de la charte.
-_PICKER = picker_tag("extended_dashboard")
+_PICKER = picker_tag("almanach")
 if _PICKER:
     app.index_string = app.index_string.replace("{%css%}", "{%css%}\n        " + _PICKER, 1)
 
@@ -61,8 +61,8 @@ def health():
 from homeos_announce import announce  # noqa: E402
 
 announce(
-    "extended_dashboard", "Extended Dashboard",
-    port=CFG.EXTENDED_DASHBOARD_PORT,
+    "almanach", "Almanach",
+    port=CFG.ALMANACH_PORT,
     description="Historiques et analyses",
     category="dashboard", icon="chart", order=20, version=APP_VERSION,
     mqtt_host=getattr(CFG, "MQTT_BROKER_HOST", None),
@@ -73,10 +73,10 @@ announce(
 
 if __name__ == "__main__":
     # Lancement direct (développement) : réglages server.* de config.yml.
-    logging.info("HomeOS extended_dashboard démarrage — http://%s:%s",
-                 CFG.DASH_HOST, CFG.EXTENDED_DASHBOARD_PORT)
+    logging.info("HomeOS Almanach démarrage — http://%s:%s",
+                 CFG.DASH_HOST, CFG.ALMANACH_PORT)
     app.run(
         host=CFG.DASH_HOST,
-        port=CFG.EXTENDED_DASHBOARD_PORT,
+        port=CFG.ALMANACH_PORT,
         debug=CFG.DASH_DEBUG,
     )

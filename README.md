@@ -1,4 +1,4 @@
-# HomeOS — extended_dashboard
+# HomeOS — Almanach
 
 Dashboard web d'**analyse historique** pour une installation domotique auto-hébergée :
 températures et hygrométrie pièce par pièce, humidité du sol des plantes, consommation
@@ -41,18 +41,18 @@ partagent une seule base SQLite :
 ```
    Capteurs Zigbee (MQTT) ─┐
    API Enedis             ─┤
-   API OpenMeteo          ─┼──►  data_broker  ──►  data/cache.db
+   API OpenMeteo          ─┼──►  ruche  ──►  data/cache.db
    API NextDNS            ─┤     (le seul à              │
    nmap / NAS Synology    ─┘      sortir du LAN)         │
                                         ┌───────────────┴───────────────┐
                                         ▼                               ▼
-                                 main_dashboard              extended_dashboard
+                                 belvedere              almanach
                                  (temps réel)                (analyse historique)
                                                                 ← ce dépôt
 ```
 
-Conséquence à retenir : **`extended_dashboard` n'a aucune connexion externe et n'écrit
-aucune donnée métier**. Il lit `data/cache.db`. Sans `data_broker` en marche, tous les
+Conséquence à retenir : **`almanach` n'a aucune connexion externe et n'écrit
+aucune donnée métier**. Il lit `data/cache.db`. Sans `ruche` en marche, tous les
 graphes restent vides — ce n'est pas un bug.
 
 Seule exception, assumée : le script ponctuel
@@ -127,26 +127,26 @@ un appareil précis — l'API NextDNS expose les mêmes compteurs filtrés par `
 
 ### Par le store homeOS (cas normal)
 
-Le portail homeOS l'installe depuis son store (fiche `extended_dashboard` du catalogue,
-dans le dépôt du portail) : il dépend de `data_broker`, installé avant lui. L'assistant
+Le portail homeOS l'installe depuis son store (fiche `almanach` du catalogue,
+dans le dépôt du portail) : il dépend de `ruche`, installé avant lui. L'assistant
 propose le port (8070) et un formulaire pour `config.yml`, généré depuis
 [`config.schema.json`](config.schema.json). Le compose produit monte :
 
 | Hôte (dossier du service) | Conteneur | Rôle |
 |---|---|---|
 | `./config` | `/app/config:ro` | `config.yml`, édité depuis le portail |
-| `../data_broker/data` | `/app/data` | `cache.db` du data_broker (voir [Docker](#docker) : pas de `:ro`) |
+| `../ruche/data` | `/app/data` | `cache.db` de Ruche (voir [Docker](#docker) : pas de `:ro`) |
 
 Le dashboard n'a aucun état propre : rien à sauvegarder ni à reprendre de son côté
-(la base appartient au data_broker).
+(la base appartient à Ruche).
 
 ### À la main (développement)
 
-Prérequis : Python 3.12, et une base `cache.db` alimentée par `data_broker`.
+Prérequis : Python 3.12, et une base `cache.db` alimentée par `ruche`.
 
 ```bash
-git clone <url-du-dépôt> extended_dashboard
-cd extended_dashboard
+git clone <url-du-dépôt> almanach
+cd almanach
 
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
@@ -161,7 +161,7 @@ Dépendances : `dash`, `plotly`, `gunicorn`, `paho-mqtt` (annonce au portail), `
 et `jsonschema` (lecture et validation de `config.yml`).
 
 `data/` doit pointer sur le répertoire contenant `cache.db` — le même que celui utilisé
-par `data_broker`. Un lien symbolique convient (`ln -s /chemin/partagé/data data`).
+par `ruche`. Un lien symbolique convient (`ln -s /chemin/partagé/data data`).
 
 ---
 
@@ -224,10 +224,10 @@ rooms:
 ```
 
 Capteur : `id` et `label` obligatoires ; `placeholder`, `color`, `source` facultatifs ;
-`landing_pos` (utilisé par le main_dashboard) et `type` (`fridge`, `freezer`… : un
+`landing_pos` (utilisé par Belvédère) et `type` (`fridge`, `freezer`… : un
 appareil, et non un capteur de pièce) facultatifs.
 
-`rooms` et `zigbee_devices` doivent correspondre à ceux de la config du `data_broker` :
+`rooms` et `zigbee_devices` doivent correspondre à ceux de la config de `ruche` :
 c'est lui qui nomme les séries écrites en base.
 
 ### Reprendre un ancien `config.py`
@@ -240,7 +240,7 @@ python3 tools/convert_config.py /chemin/config_dashboard.py config.yml
 ```
 
 Seules les constantes lues par ce dashboard sont reprises (les autres, dont les clés
-d'API du data_broker, sont ignorées et leurs **noms** listés) ; `ROOMS` devient la liste
+d'API de Ruche, sont ignorées et leurs **noms** listés) ; `ROOMS` devient la liste
 d'objets ci-dessus ; un fichier de sortie existant n'est jamais écrasé. L'ancien fichier
 est exécuté (`runpy`) : ne convertir que le sien. Le résultat se colle ensuite dans
 l'éditeur de configuration du portail.
@@ -250,14 +250,14 @@ l'éditeur de configuration du portail.
 ## Profils homeOS
 
 La page charge le sélecteur de profil du portail (`profile-picker.js`, balise produite
-par `homeos_profiles.picker_tag("extended_dashboard")`, insérée dans le `<head>`). Il
+par `homeos_profiles.picker_tag("almanach")`, insérée dans le `<head>`). Il
 reprend `?hos_profile=<id>` des liens du portail dans un cookie propre au service, ou
 propose « Qui est-ce ? », et expose `window.homeos.profile`. Sans `HOMEOS_PORTAL_URL`,
 aucune balise ; portail injoignable, la page s'affiche normalement (le script est chargé
 par le navigateur, le serveur n'appelle jamais le portail).
 
 La préférence globale `theme` du profil est appliquée par `assets/00-homeos-theme.js`
-(thèmes de la charte homeOS). Le dashboard n'a pas encore de préférences propres (elles iraient sous le scope `extended_dashboard`).
+(thèmes de la charte homeOS). Le dashboard n'a pas encore de préférences propres (elles iraient sous le scope `almanach`).
 `homeos_profiles.py` est copié tel quel depuis le portail.
 
 ---
@@ -282,7 +282,7 @@ toutes les 30 s. Chaque callback commence donc par vérifier l'onglet actif et l
 
 ## Backfill des données météo
 
-La série météo temps réel ne commence qu'à la mise en service de `data_broker`, alors
+La série météo temps réel ne commence qu'à la mise en service de `ruche`, alors
 que l'historique Enedis peut remonter à plusieurs années. Sans rien faire, la courbe de
 température superposée dans l'onglet Énergie ne couvrirait qu'une fraction des barres.
 
@@ -304,7 +304,7 @@ journalières à deux endroits :
 Par défaut il ne demande **que les jours absents** de la base — ni ceux déjà couverts par
 la série temps réel, ni ceux déjà importés. La plage par défaut va du premier jour de
 consommation Enedis au dernier jour publié par l'archive (≈ J-6). Les coordonnées sont
-lues dans `data_broker/config.py`, ou passées en `--lat/--lon`.
+lues dans `ruche/config.py`, ou passées en `--lat/--lon`.
 
 ### 2. Réinjecter sans rappeler l'API
 
@@ -338,7 +338,7 @@ Une image multi-arch (`linux/amd64`, `linux/arm64`) est publiée automatiquement
 GitHub Container Registry à chaque push — voir [Intégration continue](#intégration-continue) :
 
 ```bash
-docker run -d --name homeos-extended-dashboard \
+docker run -d --name homeos-almanach \
   -p 8070:8070 \
   -v $(pwd)/config:/app/config:ro \
   -v /chemin/partagé/homeos-data:/app/data \
@@ -351,7 +351,7 @@ garderait l'ancien inode quand le portail le remplace).
 Ou construite localement :
 
 ```bash
-docker build -t homeos-extended-dashboard .
+docker build -t homeos-almanach .
 ```
 
 Aucune dépendance système. `config.yml`, `config/` et le contenu de `data/` sont exclus
@@ -369,7 +369,7 @@ dashboard modifierait les données — il ne fait que lire — mais parce que `c
 en mode WAL : SQLite doit pouvoir écrire `cache.db-wal` et `cache.db-shm` même pour une
 simple lecture. Avec `:ro`, toute requête échoue sur *attempt to write a readonly
 database*. (L'option `immutable=1` contournerait l'erreur mais suppose un fichier figé,
-ce qui est faux tant que `data_broker` écrit.)
+ce qui est faux tant que `ruche` écrit.)
 
 ---
 
@@ -393,7 +393,7 @@ Deux jobs, le second dépendant du premier :
 2. **`build & push`** — QEMU + Buildx, puis dans l'ordre :
    - build `amd64` chargé localement, pour pouvoir **lancer** l'image ;
    - **test de démarrage** : gunicorn doit répondre 200, la page doit contenir le
-     titre `HomeOS Extended v…` (preuve que `config.yml` — monté en `config/:ro` depuis
+     titre `HomeOS Almanach v…` (preuve que `config.yml` — monté en `config/:ro` depuis
      le modèle — a été lu et le layout construit), et le démarrage doit être **exempt de WARNING/ERROR** — sans quoi une
      base inaccessible passerait inaperçue et le dashboard serait vide ;
    - **contrôle de fuite** : ni `config.yml` ni `/app/config` rempli dans l'image, et
@@ -500,7 +500,7 @@ balayage des lignes, pas le transfert.
 
 Le levier restant n'est pas dans ce dépôt : certains capteurs écrivent beaucoup trop
 (79 000 points en 30 jours pour une hygrométrie, contre 2 000 pour une autre pièce). Un
-seuil de variation minimale côté `data_broker` réduirait le volume d'un ordre de
+seuil de variation minimale côté `ruche` réduirait le volume d'un ordre de
 grandeur.
 
 ---
@@ -545,10 +545,10 @@ Ce dépôt décrit un logement réel. Ce qui **ne doit jamais être commité** e
   — donc un chemin absolu contenant le nom d'utilisateur.
 
 Aucune coordonnée géographique n'est codée en dur dans le code versionné :
-`fetch_weather_history.py` lit la position dans `data_broker/config.py` ou l'attend en
+`fetch_weather_history.py` lit la position dans `ruche/config.py` ou l'attend en
 argument, et s'arrête avec un message clair si elle manque.
 
-Si vous publiez l'écosystème complet, **vérifiez aussi `data_broker/config.py`** : il
+Si vous publiez l'écosystème complet, **vérifiez aussi `ruche/config.py`** : il
 contient la clé d'API NextDNS, les identifiants Enedis et les coordonnées GPS du
 logement, en clair.
 
@@ -568,7 +568,7 @@ logement, en clair.
   une année partiellement couverte (la première, la courante) n'est pas comparable aux
   autres.
 - **Duplication entre services** — `data_cache.py` est recopié dans les
-  trois services HomeOS, et la table ISO-2 → ISO-3 existe aussi dans `main_dashboard`.
+  trois services HomeOS, et la table ISO-2 → ISO-3 existe aussi dans `belvedere`.
   Ces fichiers gagneraient à devenir un paquet partagé ; en l'état, toute modification
   doit être répercutée à la main. (Le style, lui, vient de la charte homeOS commune,
   `homeOS/prod/homeos_theme`, propagée par son `sync.py`.)

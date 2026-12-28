@@ -1,5 +1,5 @@
 """
-HomeOS extended_dashboard — config.py
+HomeOS Almanach — config.py
 ══════════════════════════════════════════════════════════════
 Chargeur de configuration (versionné) : lit config.yml et pose les constantes
 historiques (HOME_NAME, ROOMS, …) pour le code qui fait `import config as CFG`.
@@ -57,7 +57,7 @@ DEFAULTS: dict = {
     "server": {"host": "0.0.0.0", "port": 8070, "debug": False},
 }
 
-# Variables posées par le deployer (fiche du catalogue) : elles priment.
+# Variables posées par Majordome (fiche du catalogue) : elles priment.
 ENV_MAPPING: dict = {
     "HOMEOS_MQTT_HOST": ("mqtt.host", str),
     "HOMEOS_MQTT_PORT": ("mqtt.port", int),
@@ -69,7 +69,7 @@ GLOBALS_MAPPING: dict = {
     "HOME_NAME": "home_name",
     "DASH_HOST": "server.host",
     "DASH_DEBUG": "server.debug",
-    "EXTENDED_DASHBOARD_PORT": "server.port",
+    "ALMANACH_PORT": "server.port",
     "MQTT_BROKER_HOST": "mqtt.host",
     "MQTT_BROKER_PORT": "mqtt.port",
     "MQTT_USERNAME": "mqtt.username",
@@ -120,7 +120,7 @@ try:
     CONFIG = load()
     to_module_globals(CONFIG, globals(), GLOBALS_MAPPING)
 except ConfigError as exc:
-    print(f"extended_dashboard : configuration invalide — {exc}", file=sys.stderr)
+    print(f"almanach : configuration invalide — {exc}", file=sys.stderr)
     raise SystemExit(EXIT_BAD_CONFIG) from None
 
 ROOMS = rooms_tuples(CONFIG["rooms"])

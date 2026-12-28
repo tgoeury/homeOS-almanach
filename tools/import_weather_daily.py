@@ -95,7 +95,6 @@ def import_rows(db_path: Path, rows: list[tuple[date, float]]) -> int:
                 PRIMARY KEY (name, ts)
             )
         """)
-        cx.execute("CREATE INDEX IF NOT EXISTS idx_history_name_ts ON history(name, ts)")
         with cx:
             cx.executemany(
                 "INSERT OR REPLACE INTO history (name, ts, source, value, unit) "

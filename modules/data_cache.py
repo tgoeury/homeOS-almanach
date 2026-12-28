@@ -27,36 +27,24 @@ Séries history (name) :
   enedis_daily
 """
 
-import csv
 import json
 import logging
 import sqlite3
 import threading
 import time
-from datetime import date, datetime
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
 _DB_PATH = Path(__file__).parent.parent / "data" / "cache.db"
 
-# Ancienneté maximale autorisée par catégorie de clé (secondes)
-LOG_HEARTBEAT_INTERVAL: float = 1800  # 30 min — force un point en DB même si la valeur est stable
-
-STALE_THRESHOLDS: dict[str, float] = {
-    "weather": 12 * 3600,   # 12 h
-    "sensor":   1 * 3600,   #  1 h
-    "network":  1 * 3600,   #  1 h
-}
-
-
 class DataCache:
     """
     Cache persistant basé sur SQLite3 — mémoire à court terme du système.
 
     Stocke des valeurs JSON horodatées sous des clés hiérarchiques
-    (ex. "sensor.salon.temperature"). Fournit une méthode d'inspection
-    de fraîcheur par catégorie pour alimenter les badges de statut.
+    (ex. "sensor.salon.temperature"). extended_dashboard ne fait que LIRE la base :
+    les écritures (write, log_raw…) ne servent qu'aux tests et aux outils.
     Thread-safe via un verrou interne.
     """
 
@@ -65,7 +53,6 @@ class DataCache:
         self._lock = threading.Lock()
         self._cx: sqlite3.Connection | None = None
         self._init_db()
-        self._migrate_legacy_csvs()
 
     def _connect(self) -> sqlite3.Connection:
         # Connexion SQLite persistante, réutilisée pour tous les appels (round 4) :
@@ -128,12 +115,9 @@ class DataCache:
                     PRIMARY KEY (name, ts)
                 )
             """)
-            conn.execute(
-                "CREATE INDEX IF NOT EXISTS idx_history_name_ts ON history(name, ts)"
-            )
             # Index COUVRANT (name, ts, value) : les lectures de graphes sont
             # toutes de la forme « valeurs d'une série sur une fenêtre de temps ».
-            # Avec le seul index (name, ts), SQLite trouve les ts par l'index
+            # Avec le seul index de la clé (name, ts), SQLite trouve les ts par l'index
             # puis va chercher `value` ligne par ligne dans la table — autant
             # d'accès aléatoires, ce qui domine le coût sur la microSD d'un
             # RPi 3. Le triplet permet de répondre depuis l'index seul.
@@ -145,18 +129,6 @@ class DataCache:
                 "CREATE INDEX IF NOT EXISTS idx_history_name_ts_value "
                 "ON history(name, ts, value)"
             )
-            conn.execute("""
-                CREATE TABLE IF NOT EXISTS ytdlp_jobs (
-                    id         TEXT PRIMARY KEY,
-                    ts         TEXT NOT NULL,
-                    url        TEXT NOT NULL,
-                    params     TEXT NOT NULL DEFAULT '{}',
-                    folder     TEXT NOT NULL DEFAULT '',
-                    files      TEXT NOT NULL DEFAULT '[]',
-                    status     TEXT NOT NULL DEFAULT 'running',
-                    created_at REAL NOT NULL
-                )
-            """)
 
     def write(self, key: str, value, unit: str = "", source: str = "") -> None:
         """Insère ou met à jour une entrée dans le cache."""
@@ -228,60 +200,6 @@ class DataCache:
                     )
             except Exception as e:
                 logger.error("DataCache.log_raw_many: %s", e)
-
-    def update_history_ts(self, name: str, old_ts: float, new_ts: float) -> None:
-        """Met à jour le timestamp d'une ligne history (fenêtre glissante capteurs)."""
-        with self._lock:
-            try:
-                with self._connect() as conn:
-                    conn.execute(
-                        "UPDATE OR IGNORE history SET ts=? WHERE name=? AND ts=?",
-                        (new_ts, name, old_ts),
-                    )
-            except Exception as e:
-                logger.error("DataCache.update_history_ts(%s): %s", name, e)
-
-    def log(self, name: str, value, unit: str, source: str,
-            force: bool = False) -> None:
-        """
-        Enregistre une entrée dans la table history avec write-on-change + heartbeat.
-
-        N'écrit que si (source, value, unit, bucket) diffère de la dernière entrée connue,
-        où bucket = int(now // LOG_HEARTBEAT_INTERVAL). Cela garantit un point en base
-        toutes les 30 min même si la valeur ne change pas, rendant les graphes continus.
-        La signature est mémorisée dans la table cache (clé log.last.<name>).
-        force=True : bypass write-on-change, toujours écrire (à utiliser à la source MQTT).
-        """
-        now     = time.time()
-        bucket  = int(now // LOG_HEARTBEAT_INTERVAL)
-        sig_new = (str(source), str(value), str(unit), bucket)
-        sig_key = f"log.last.{name}"
-        with self._lock:
-            try:
-                with self._connect() as conn:
-                    if not force:
-                        row = conn.execute(
-                            "SELECT value FROM cache WHERE key=?", (sig_key,)
-                        ).fetchone()
-                        if row and tuple(json.loads(row[0])) == sig_new:
-                            has_data = conn.execute(
-                                "SELECT 1 FROM history WHERE name=? LIMIT 1", (name,)
-                            ).fetchone()
-                            if has_data:
-                                return
-                    conn.execute(
-                        "INSERT OR REPLACE INTO history (name,ts,source,value,unit) "
-                        "VALUES (?,?,?,?,?)",
-                        (name, now, source, str(value), unit),
-                    )
-                    conn.execute(
-                        "INSERT INTO cache (key,value,unit,source,updated_at) VALUES (?,?,?,?,?) "
-                        "ON CONFLICT(key) DO UPDATE SET value=excluded.value, "
-                        "unit=excluded.unit, source=excluded.source, updated_at=excluded.updated_at",
-                        (sig_key, json.dumps(list(sig_new)), "", "datalogger", now),
-                    )
-            except Exception as e:
-                logger.error("DataCache.log(%s): %s", name, e)
 
     def read_history(
         self,
@@ -413,189 +331,34 @@ class DataCache:
             logger.error("DataCache.series_extremes(%s): %s", name, e)
             return None
 
-    # ── Jobs yt-dlp ───────────────────────────────────────────────────────────
-
-    def log_ytdlp_job(self, job_id: str, ts: str, url: str,
-                      params: dict, folder: str) -> None:
-        """Enregistre un nouveau job yt-dlp en base."""
-        with self._lock:
-            try:
-                with self._connect() as conn:
-                    conn.execute(
-                        "INSERT OR REPLACE INTO ytdlp_jobs "
-                        "(id, ts, url, params, folder, status, created_at) "
-                        "VALUES (?, ?, ?, ?, ?, 'running', ?)",
-                        (job_id, ts, url, json.dumps(params), folder, time.time()),
-                    )
-            except Exception as e:
-                logger.error("DataCache.log_ytdlp_job: %s", e)
-
-    def update_ytdlp_job(self, job_id: str, status: str,
-                         files: list | None = None) -> None:
-        """Met à jour le statut et la liste de fichiers d'un job yt-dlp."""
-        with self._lock:
-            try:
-                with self._connect() as conn:
-                    conn.execute(
-                        "UPDATE ytdlp_jobs SET status=?, files=? WHERE id=?",
-                        (status, json.dumps(files or []), job_id),
-                    )
-            except Exception as e:
-                logger.error("DataCache.update_ytdlp_job: %s", e)
-
-    # ── Migration CSV → SQLite (one-shot au premier démarrage) ────────────────
-
-    def _migrate_legacy_csvs(self) -> None:
-        """
-        Importe tous les CSV de data/history/ dans la table history,
-        puis renomme les fichiers en .csv.migrated pour ne pas les re-traiter.
-
-        Format CSV attendu : timestamp,source,value,unit  (ISO 8601 → ts Unix)
-        Exception : enedis_daily_consumption.csv  → timestamp converti en midi local.
-        """
-        history_dir = self._path.parent.parent / "data" / "history"
-        if not history_dir.exists():
-            return
-
-        csv_files = sorted(p for p in history_dir.glob("*.csv")
-                           if not p.name.endswith(".migrated"))
-        if not csv_files:
-            return
-
-        total = 0
-        with self._lock, self._connect() as conn:
-            for path in csv_files:
-                try:
-                    with open(path, newline="", encoding="utf-8") as f:
-                        rows = list(csv.DictReader(f))
-                except Exception as e:
-                    logger.error("DataCache._migrate_legacy_csvs: lecture %s — %s", path.name, e)
-                    continue
-
-                # Nom de série : stem du fichier, sauf pour Enedis
-                if path.stem == "enedis_daily_consumption":
-                    series_name = "enedis_daily"
-                else:
-                    series_name = path.stem
-
-                imported = 0
-                for row in rows:
-                    try:
-                        raw_ts = row.get("timestamp", "")
-                        if series_name == "enedis_daily":
-                            d  = date.fromisoformat(raw_ts[:10])
-                            ts = datetime(d.year, d.month, d.day, 12, 0).timestamp()
-                        else:
-                            ts = datetime.fromisoformat(raw_ts).timestamp()
-                        conn.execute(
-                            "INSERT OR IGNORE INTO history (name,ts,source,value,unit) "
-                            "VALUES (?,?,?,?,?)",
-                            (series_name, ts,
-                             row.get("source", ""), row.get("value", ""), row.get("unit", "")),
-                        )
-                        imported += 1
-                    except Exception:
-                        continue
-
-                path.rename(path.with_suffix(".csv.migrated"))
-                total += imported
-                logger.info("DataCache: %s — %d lignes importées", series_name, imported)
-
-        logger.info("DataCache: migration terminée — %d lignes au total", total)
-
-    # ── Purge de l'historique ─────────────────────────────────────────────────
-
-    def purge_history(self, keep_days: int = 90,
-                      keep_forever_prefixes: tuple = ("enedis", "weather_temperature_daily_mean")) -> int:
-        """
-        Supprime les lignes history plus vieilles que `keep_days`, sauf les séries
-        dont le nom commence par un des préfixes de `keep_forever_prefixes` :
-          enedis_daily                   — ~3 ans de données utiles, volume négligeable
-          weather_temperature_daily_mean — backfill OpenMeteo archive mis en regard
-                                           de la conso Enedis (1 point/jour, et le
-                                           re-télécharger coûte des appels API)
-        Retourne le nombre de lignes supprimées.
-        """
-        cutoff = time.time() - keep_days * 86400
-        like_excl = " AND ".join(f"name NOT LIKE '{p}%'" for p in keep_forever_prefixes)
+    def series_sum(self, name: str, since_ts: float, until_ts: float) -> tuple[float, int]:
+        """(somme, nombre) des valeurs numériques de la série sur [since_ts, until_ts[."""
         try:
-            with self._lock:
-                with self._connect() as conn:
-                    cur = conn.execute(
-                        f"DELETE FROM history WHERE ts < ? AND {like_excl}", (cutoff,)
-                    )
-                return cur.rowcount
+            with self._lock, self._connect() as conn:
+                total, count = conn.execute(
+                    "SELECT SUM(CAST(value AS REAL)), COUNT(*) FROM history "
+                    f"WHERE name=? AND {self._NUMERIC_GUARD} AND ts >= ? AND ts < ?",
+                    (name, since_ts, until_ts)).fetchone()
+            return total or 0.0, count
         except Exception as e:
-            logger.error("DataCache.purge_history: %s", e)
-            return 0
+            logger.error("DataCache.series_sum(%s): %s", name, e)
+            return 0.0, 0
 
-    # ── Fraîcheur du cache ────────────────────────────────────────────────────
+    def newest_cache_ts(self, prefixes: tuple[str, ...]) -> float | None:
+        """
+        Horodatage le plus récent parmi les clés cache commençant par un des
+        `prefixes` (ex. ("sensor.", "plant.")), ou None si aucune ne correspond.
 
-    def get_stale_categories(self) -> dict[str, float]:
+        La table cache tient une ligne par clé (~80 en exploitation), et
+        data_broker l'écrit dans la MÊME transaction que history : la réponse est
+        celle d'un MAX(ts) sur les séries, sans parcourir leurs index.
         """
-        Retourne {catégorie: âge_en_secondes} pour les catégories dont
-        la clé LA PLUS RÉCENTE dépasse son seuil de fraîcheur configuré.
-        Les clés orphelines (anciennes rooms renommées, etc.) sont ignorées.
-        Exemple : {"weather": 50400.0, "sensor": 4200.0}
-        """
-        now = time.time()
-        cat_latest: dict[str, float] = {}   # catégorie → timestamp le plus récent
         try:
             with self._lock, self._connect() as conn:
                 rows = conn.execute("SELECT key, updated_at FROM cache").fetchall()
-            for key, updated_at in rows:
-                cat = key.split(".")[0]
-                if cat in STALE_THRESHOLDS:
-                    cat_latest[cat] = max(cat_latest.get(cat, 0.0), updated_at)
         except Exception as e:
-            logger.error("DataCache.get_stale_categories: %s", e)
-            return {}
-
-        return {
-            cat: now - latest
-            for cat, latest in cat_latest.items()
-            if (now - latest) > STALE_THRESHOLDS[cat]
-        }
-
-    # ── Statistiques (mini-dashboard data_broker) ─────────────────────────────
-
-    def get_stats(self) -> dict:
-        """
-        Retourne des statistiques d'introspection sur la DB, pour le
-        mini-dashboard de supervision du data_broker :
-          {
-            "db_size_bytes": int,
-            "cache_rows": int,
-            "history_rows": int,
-            "series": [{"name", "rows", "oldest_ts", "newest_ts"}, …],  # tri par newest_ts desc
-          }
-        N'écrit rien — lecture seule, sûre à appeler à haute fréquence.
-        """
-        try:
-            db_size = self._path.stat().st_size if self._path.exists() else 0
-        except OSError:
-            db_size = 0
-        try:
-            with self._lock, self._connect() as conn:
-                cache_rows = conn.execute("SELECT COUNT(*) FROM cache").fetchone()[0]
-                history_rows = conn.execute("SELECT COUNT(*) FROM history").fetchone()[0]
-                series_rows = conn.execute("""
-                    SELECT name, COUNT(*), MIN(ts), MAX(ts)
-                    FROM history GROUP BY name ORDER BY MAX(ts) DESC
-                """).fetchall()
-            series = [
-                {"name": name, "rows": rows, "oldest_ts": oldest, "newest_ts": newest}
-                for name, rows, oldest, newest in series_rows
-            ]
-            return {
-                "db_size_bytes": db_size,
-                "cache_rows": cache_rows,
-                "history_rows": history_rows,
-                "series": series,
-            }
-        except Exception as e:
-            logger.error("DataCache.get_stats: %s", e)
-            return {"db_size_bytes": db_size, "cache_rows": 0, "history_rows": 0, "series": []}
-
+            logger.error("DataCache.newest_cache_ts: %s", e)
+            return None
+        return max((ts for key, ts in rows if key.startswith(prefixes)), default=None)
 
 data_cache = DataCache()

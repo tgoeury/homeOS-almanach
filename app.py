@@ -34,8 +34,8 @@ app = Dash(
 # Profils homeOS : sélecteur « Qui est-ce ? » servi par le portail
 # (HOMEOS_PORTAL_URL ; rien sans elle). Il lit ?hos_profile= ou le cookie du
 # service et expose window.homeos.profile. Le script est chargé par le
-# navigateur : un portail injoignable ne bloque jamais la page. Ce dashboard n'a
-# qu'un thème et aucune préférence propre pour l'instant : global.theme est ignoré.
+# navigateur : un portail injoignable ne bloque jamais la page. Le thème du profil
+# (global.theme) est appliqué par assets/00-homeos-theme.js, copie de la charte.
 _PICKER = picker_tag("extended_dashboard")
 if _PICKER:
     app.index_string = app.index_string.replace("{%css%}", "{%css%}\n        " + _PICKER, 1)

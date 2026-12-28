@@ -256,8 +256,8 @@ propose « Qui est-ce ? », et expose `window.homeos.profile`. Sans `HOMEOS_PORT
 aucune balise ; portail injoignable, la page s'affiche normalement (le script est chargé
 par le navigateur, le serveur n'appelle jamais le portail).
 
-Ce dashboard n'a qu'un thème : la préférence globale `theme` est ignorée, et il n'a pas
-encore de préférences propres (elles iraient sous le scope `extended_dashboard`).
+La préférence globale `theme` du profil est appliquée par `assets/00-homeos-theme.js`
+(thèmes de la charte homeOS). Le dashboard n'a pas encore de préférences propres (elles iraient sous le scope `extended_dashboard`).
 `homeos_profiles.py` est copié tel quel depuis le portail.
 
 ---
@@ -477,14 +477,17 @@ Ce qui a compté, par ordre d'importance :
    SQLite convertirait `"True"` en `0.0`.
 3. **Agréger les extrema en SQL.** Les records de l'accueil passent par
    `series_extremes()` (`MIN`/`MAX` + extension *bare column* pour récupérer le `ts`)
-   au lieu de transférer toute la série de chaque pièce.
+   au lieu de transférer toute la série de chaque pièce. Le parcours complet n'a lieu
+   qu'une fois par heure ; entre deux, seules les nouvelles mesures sont examinées.
 4. **Un appel `datetime` par jour, pas par point.** `aggregate_daily_ohlc()` balaie les
    points triés et ne convertit un timestamp qu'au franchissement d'un jour : 400 000
    appels `fromtimestamp` en moins pour un mois de chandeliers. Les bornes de jour sont
    calculées avec `datetime`, donc justes les jours de changement d'heure.
+   Les jours clos sont gardés en mémoire (`daily_ohlc()`) : après le premier affichage,
+   un rafraîchissement ne relit que le jour en cours (250 ms → 4 ms pour un mois).
 5. **Index couvrant `(name, ts, value)`.** Les lectures de graphes sont toutes de la
    forme « valeurs d'une série sur une fenêtre de temps » ; avec le seul index
-   `(name, ts)`, SQLite allait chercher `value` ligne par ligne dans la table, autant
+   de la clé `(name, ts)`, SQLite allait chercher `value` ligne par ligne dans la table, autant
    d'accès aléatoires — ce qui domine le coût sur microSD. Coût : ~25 % de taille de
    base en plus. Pour revenir en arrière :
    `DROP INDEX idx_history_name_ts_value;`

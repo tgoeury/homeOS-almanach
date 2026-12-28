@@ -246,6 +246,8 @@ class TestListPlants:
 
 @pytest.fixture
 def dc(tmp_path):
+    ext_data._closed_days.clear()
+    ext_data._extremes_cache.clear()
     return DataCache(path=tmp_path / "test.db")
 
 
@@ -521,3 +523,55 @@ class TestDnsTotalSeries:
     def test_empty_when_nothing_available(self, dc):
         with patch("modules.ext_data.data_cache", dc):
             assert ext_data.dns_total_series() == []
+
+
+# ── Agrégats gardés en mémoire (jours clos, records) ───────────────────────────
+
+class TestCachedAggregates:
+    START, END = date(2026, 3, 1), date(2026, 3, 4)
+
+    def _fill(self, dc):
+        for room, offset in (("salon", 20.0), ("sdb", 22.0)):
+            for day in (1, 2, 4):
+                for hour in (1, 7, 23):
+                    dc.log_raw(f"sensor_{room}_temperature", _ts(2026, 3, day, hour) + offset,
+                               offset + day - hour / 10, "°C", "t")
+
+    def test_daily_ohlc_matches_raw_aggregation(self, dc):
+        self._fill(dc)
+        with patch("modules.ext_data.data_cache", dc):
+            pts = ext_data.room_series("salon", "temperature") + ext_data.room_series("sdb", "temperature")
+            expected = ext_data.aggregate_daily_ohlc(pts)
+            for _ in range(2):      # calcul, puis lecture du cache
+                got = ext_data.daily_ohlc(["salon", "sdb"], "temperature", self.START, self.END)
+                assert got.keys() == expected.keys() == {date(2026, 3, d) for d in (1, 2, 4)}
+                for day, ohlc in expected.items():
+                    assert got[day] == pytest.approx(ohlc)
+
+    def test_closed_days_are_not_read_again(self, dc):
+        self._fill(dc)
+        with patch("modules.ext_data.data_cache", dc), \
+             patch("modules.ext_data.time", return_value=_ts(2026, 3, 4, 12)), \
+             patch("modules.ext_data._read_series", wraps=ext_data._read_series) as read:
+            for _ in range(2):
+                ext_data.daily_ohlc(["salon"], "temperature", self.START, self.END)
+        assert [c.args[1] for c in read.call_args_list] == [_ts(2026, 3, 1, 0), _ts(2026, 3, 4, 0)]
+
+    def test_room_mean(self, dc):
+        with patch("modules.ext_data.data_cache", dc):
+            assert ext_data.room_mean(["salon"], "temperature", 0, 1e10) is None
+            dc.log_raw("sensor_salon_temperature", 100.0, 10.0, "°C", "t")
+            dc.log_raw("sensor_sdb_temperature", 100.0, 20.0, "°C", "t")
+            dc.log_raw("sensor_sdb_temperature", 200.0, 30.0, "°C", "t")
+            assert ext_data.room_mean(["salon", "sdb"], "temperature", 0, 1e10) == 20.0
+            assert ext_data.room_mean(["salon", "sdb"], "temperature", 0, 200.0) == 15.0
+
+    def test_extremes_follow_new_points(self, dc):
+        with patch("modules.ext_data.data_cache", dc), patch("modules.ext_data.time") as clock:
+            clock.return_value = 10_000.0
+            dc.log_raw("sensor_salon_temperature", 9_000.0, 20.0, "°C", "t")
+            assert ext_data.room_extremes("salon", "temperature")["max"] == 20.0
+            dc.log_raw("sensor_salon_temperature", 10_010.0, 25.0, "°C", "t")
+            clock.return_value = 10_020.0
+            ext = ext_data.room_extremes("salon", "temperature")
+        assert (ext["min"], ext["max"], ext["max_ts"]) == (20.0, 25.0, 10_010.0)

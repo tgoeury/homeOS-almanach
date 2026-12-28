@@ -12,7 +12,6 @@ import config as CFG
 from modules import ext_data
 from modules.theme import (CP, FONT_HUD, FONT_MONO, PLOTLY_THEME, WORLDMAP_HEIGHT, card_style,
                            label_style, section_title_style, value_style)
-from version import APP_VERSION
 
 ROOMS = ext_data.list_rooms()
 ROOMS_INDOOR = ext_data.list_rooms("indoor")
@@ -31,10 +30,10 @@ def _topbar() -> html.Div:
                 html.Span(" EXTENDED", style={"color": CP["yellow"]}),
             ], style={
                 "fontSize": "26px", "fontWeight": "700",
-                "letterSpacing": "3px", "color": CP["cyan"], "lineHeight": "1",
+                "letterSpacing": "calc(3px * var(--hos-tracking))", "color": CP["cyan"], "lineHeight": "1",
             }),
             html.Div(CFG.HOME_NAME.upper(), style={
-                "fontSize": "12px", "letterSpacing": "3px",
+                "fontSize": "12px", "letterSpacing": "calc(3px * var(--hos-tracking))",
                 "color": CP["text_dim"], "fontFamily": FONT_MONO, "marginTop": "3px",
             }),
         ], style={"padding": "12px 20px", "minWidth": "220px"}),
@@ -42,17 +41,17 @@ def _topbar() -> html.Div:
         html.Div([
             html.Div(id="topbar-clock", style={
                 "fontSize": "28px", "fontWeight": "700", "fontFamily": FONT_MONO,
-                "color": CP["yellow"], "letterSpacing": "3px", "lineHeight": "1",
+                "color": CP["yellow"], "letterSpacing": "calc(3px * var(--hos-tracking))", "lineHeight": "1",
             }),
             html.Div(id="topbar-date", style={
-                "fontSize": "12px", "letterSpacing": "2px",
+                "fontSize": "12px", "letterSpacing": "calc(2px * var(--hos-tracking))",
                 "color": CP["text_dim"], "fontFamily": FONT_MONO, "marginTop": "3px",
             }),
         ], style={"padding": "10px 20px", "textAlign": "right"}),
     ], style={
         "display": "flex", "alignItems": "stretch",
-        "borderBottom": "1px solid rgba(0,229,255,0.15)",
-        "background": "rgba(6,8,16,0.97)", "flexShrink": "0",
+        "borderBottom": "1px solid color-mix(in srgb, var(--hos-cyan) 15%, transparent)",
+        "background": "var(--hos-bar)", "flexShrink": "0",
     })
 
 
@@ -78,8 +77,8 @@ def _nav() -> html.Div:
         ))
     return html.Div(buttons, style={
         "display": "flex", "alignItems": "stretch",
-        "borderBottom": "2px solid rgba(0,229,255,0.12)",
-        "background": "rgba(10,13,21,0.9)", "flexShrink": "0",
+        "borderBottom": "2px solid color-mix(in srgb, var(--hos-cyan) 12%, transparent)",
+        "background": "var(--hos-bar2)", "flexShrink": "0",
     })
 
 
@@ -438,4 +437,4 @@ def build_layout() -> html.Div:
                 _page_reseau(),
             ], style={"flex": "1", "overflow": "hidden", "display": "flex", "flexDirection": "column"}),
         ], style={"display": "flex", "flexDirection": "column", "height": "100vh", "position": "relative", "zIndex": "1"}),
-    ], style={"background": CP["bg0"], "minHeight": "100vh", "fontFamily": FONT_HUD})
+    ], style={"background": "transparent", "minHeight": "100vh", "fontFamily": FONT_HUD})

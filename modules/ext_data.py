@@ -17,6 +17,7 @@ from __future__ import annotations
 from bisect import bisect_right
 from collections import defaultdict
 from datetime import date, datetime, timedelta
+from time import time
 
 import config as CFG
 from modules.data_cache import data_cache
@@ -119,13 +120,77 @@ def room_series(room_id: str, field: str, since_ts: float | None = None,
     return _read_series(f"sensor_{room_id}_{field}", since_ts, until_ts)
 
 
+# Agrégats des jours clos, par série : {série: {jour: agrégat, ou None sans point}}.
+# Un jour passé ne change plus ; sans ce cache, l'onglet Capteurs relisait et
+# réagrégeait un mois de mesures de toutes les pièces à chaque tick de 30 s.
+_closed_days: dict[str, dict[date, tuple | None]] = defaultdict(dict)
+# Marge après minuit : data_broker peut déplacer le dernier point de la veille
+# (valeur stable, cf. sensor_store._buf_step) tant qu'il n'en a pas reçu d'autre.
+_DAY_CLOSED_AFTER_S = 6 * 3600
+
+
+def _series_daily_stats(name: str, start: date, end: date) -> dict[date, tuple]:
+    """_daily_stats de la série, du jour `start` au jour `end` inclus : ne lit en base
+    que depuis le premier jour encore absent du cache."""
+    cache = _closed_days[name]
+    days = [start + timedelta(days=i) for i in range((end - start).days + 1)]
+    missing = next((i for i, d in enumerate(days) if d not in cache), None)
+    fresh: dict[date, tuple] = {}
+    if missing is not None:
+        nxt = end + timedelta(days=1)
+        fresh = _daily_stats(_read_series(
+            name, _day_start_ts(days[missing]), _day_start_ts(nxt)))
+        limit = time() - _DAY_CLOSED_AFTER_S
+        for d in days[missing:]:
+            if _day_start_ts(d + timedelta(days=1)) > limit:
+                break
+            cache[d] = fresh.get(d)
+    stats = {d: fresh.get(d) or cache.get(d) for d in days}
+    return {d: s for d, s in stats.items() if s}
+
+
+def daily_ohlc(source_ids: list[str], field: str, start: date, end: date) -> dict[date, dict]:
+    """Bougies quotidiennes, du jour `start` au jour `end` inclus, d'une ou de plusieurs
+    pièces ou appareils confondus. Même format qu'aggregate_daily_ohlc()."""
+    return _merge_ohlc([_series_daily_stats(f"sensor_{sid}_{field}", start, end)
+                        for sid in source_ids])
+
+
+def room_mean(room_ids: list[str], field: str, since_ts: float, until_ts: float) -> float | None:
+    """Moyenne de toutes les mesures des pièces sur la fenêtre, None sans mesure."""
+    parts = [data_cache.series_sum(f"sensor_{rid}_{field}", since_ts, until_ts)
+             for rid in room_ids]
+    count = sum(n for _, n in parts)
+    return sum(total for total, _ in parts) / count if count else None
+
+
+# {série: (date du calcul complet, date du dernier point vu, extrema)}. Le calcul
+# complet revient chaque heure pour oublier les records purgés par data_broker.
+_extremes_cache: dict[str, tuple[float, float, dict | None]] = {}
+_EXTREMES_FULL_S = 3600
+
+
 def room_extremes(room_id: str, field: str) -> dict | None:
     """
     {"min", "min_ts", "max", "max_ts"} pour une pièce — records de l'accueil.
-    Calculé par SQLite : la variante « lire toute la série puis min()/max() en
-    Python » transférait ~100 000 lignes par pièce à chaque rafraîchissement.
+    Calculé par SQLite, sur toute la série une fois par heure ; entre deux, seules
+    les mesures arrivées depuis sont comparées aux records déjà connus.
     """
-    return data_cache.series_extremes(f"sensor_{room_id}_{field}")
+    name = f"sensor_{room_id}_{field}"
+    now = time()
+    full_ts, seen_ts, ext = _extremes_cache.get(name, (0.0, 0.0, None))
+    if ext is None or now - full_ts > _EXTREMES_FULL_S:
+        ext = data_cache.series_extremes(name)
+        _extremes_cache[name] = (now, now, ext)
+        return ext
+    new = data_cache.series_extremes(name, since_ts=seen_ts - 60)
+    if new:
+        if new["min"] < ext["min"]:
+            ext = {**ext, "min": new["min"], "min_ts": new["min_ts"]}
+        if new["max"] > ext["max"]:
+            ext = {**ext, "max": new["max"], "max_ts": new["max_ts"]}
+    _extremes_cache[name] = (full_ts, now, ext)
+    return ext
 
 
 def weather_series(field: str, since_ts: float | None = None,
@@ -295,6 +360,11 @@ def enedis_rows() -> list[dict]:
 # ── Agrégation pure (aucune I/O — testable avec des données synthétiques) ────
 
 
+def _day_start_ts(d: date) -> float:
+    """Timestamp de minuit, heure locale."""
+    return datetime(d.year, d.month, d.day).timestamp()
+
+
 def _local_day_span(ts: float) -> tuple[date, float, float]:
     """
     (jour local de ts, début du jour, début du jour suivant) en timestamps.
@@ -302,9 +372,69 @@ def _local_day_span(ts: float) -> tuple[date, float, float]:
     d'heure — un jour d'été/hiver fait 23 h ou 25 h, pas 86 400 s.
     """
     d = datetime.fromtimestamp(ts).date()
-    start = datetime(d.year, d.month, d.day).timestamp()
-    nxt = d + timedelta(days=1)
-    return d, start, datetime(nxt.year, nxt.month, nxt.day).timestamp()
+    return d, _day_start_ts(d), _day_start_ts(d + timedelta(days=1))
+
+
+def _daily_stats(points: list[tuple[float, float]]) -> dict[date, tuple]:
+    """
+    {jour local: (premier (ts, valeur), dernier (ts, valeur), max, min, somme, nombre)}
+    pour des points (ts, valeur) triés ou non.
+
+    Un seul tri global, puis un balayage chronologique qui n'appelle
+    datetime.fromtimestamp() qu'au FRANCHISSEMENT d'un jour, et non pour chaque
+    point (~400 000 appels de moins pour un mois de chandeliers). Passer par les
+    bornes de jour calculées avec datetime conserve la justesse vis-à-vis des
+    changements d'heure (contrairement à un ts // 86400).
+    """
+    result: dict[date, tuple] = {}
+    day: date | None = None
+    day_start = day_end = 0.0
+    first = last = (0.0, 0.0)
+    high = low = total = 0.0
+    count = 0
+
+    for point in sorted(points):
+        ts, val = point
+        if day is None or not (day_start <= ts < day_end):
+            if count:
+                result[day] = (first, last, high, low, total, count)
+            day, day_start, day_end = _local_day_span(ts)
+            first = point
+            high = low = val
+            total, count = 0.0, 0
+        elif val > high:
+            high = val
+        elif val < low:
+            low = val
+        last = point
+        total += val
+        count += 1
+
+    if count:
+        result[day] = (first, last, high, low, total, count)
+    return result
+
+
+def _merge_ohlc(parts: list[dict[date, tuple]]) -> dict[date, dict]:
+    """
+    Fusionne les agrégats quotidiens de plusieurs séries (cf. _daily_stats) en
+    {date: {"open", "high", "low", "close", "mean"}} : même résultat que si les
+    points de toutes les séries avaient été mélangés avant d'être regroupés.
+    """
+    by_day: dict[date, list[tuple]] = defaultdict(list)
+    for part in parts:
+        for day, stats in part.items():
+            by_day[day].append(stats)
+    return {
+        day: {
+            "open":  min(s[0] for s in group)[1],
+            "close": max(s[1] for s in group)[1],
+            "high":  max(s[2] for s in group),
+            "low":   min(s[3] for s in group),
+            "mean":  sum(s[4] for s in group) / sum(s[5] for s in group),
+        }
+        for day, group in by_day.items()
+    }
 
 
 def aggregate_daily_ohlc(points: list[tuple[float, float]]) -> dict[date, dict]:
@@ -315,44 +445,8 @@ def aggregate_daily_ohlc(points: list[tuple[float, float]]) -> dict[date, dict]:
     jour, mean = moyenne arithmétique des valeurs du jour.
     Utilisé pour les chandeliers température/humidité (extérieur ET par pièce) ;
     "mean" alimente le hover Min/Moyenne/Max, il n'est pas tracé.
-
-    Implémentation : un seul tri global, puis un balayage chronologique qui
-    n'appelle datetime.fromtimestamp() qu'au FRANCHISSEMENT d'un jour, et non
-    pour chaque point. La version précédente en faisait un appel par point —
-    ~400 000 appels pour un mois de chandeliers, l'essentiel du temps de rendu
-    de l'onglet Capteurs. Passer par les bornes de jour calculées avec datetime
-    conserve la justesse vis-à-vis des changements d'heure (contrairement à un
-    ts // 86400).
     """
-    if not points:
-        return {}
-
-    result: dict[date, dict] = {}
-    day: date | None = None
-    day_start = day_end = 0.0
-    first = last = high = low = total = 0.0
-    count = 0
-
-    for ts, val in sorted(points):
-        if day is None or not (day_start <= ts < day_end):
-            if count:
-                result[day] = {"open": first, "close": last, "high": high,
-                               "low": low, "mean": total / count}
-            day, day_start, day_end = _local_day_span(ts)
-            first = high = low = val
-            total, count = 0.0, 0
-        elif val > high:
-            high = val
-        elif val < low:
-            low = val
-        last = val
-        total += val
-        count += 1
-
-    if count:
-        result[day] = {"open": first, "close": last, "high": high,
-                       "low": low, "mean": total / count}
-    return result
+    return _merge_ohlc([_daily_stats(points)])
 
 
 def rollup_monthly(rows: list[dict]) -> dict[tuple[int, int], float]:

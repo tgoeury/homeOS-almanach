@@ -9,7 +9,7 @@ import statistics
 import time
 from datetime import date, datetime, timedelta
 
-from dash import Input, Output, callback, ctx, html
+from dash import Input, Output, callback, clientside_callback, ctx, html
 from dash.exceptions import PreventUpdate
 
 import config as CFG
@@ -19,16 +19,16 @@ from modules.ext_layout import APPLIANCES, PAGE_IDS, PLANTS, ROOMS, ROOMS_INDOOR
 from modules.geo_iso import ISO2_TO_ISO3
 from modules.theme import CP, FONT_MONO, PLOTLY_THEME, WORLDMAP_HEIGHT
 
-EXT_COLOR = "#ff6b6b"          # couleur fixe "extérieur", cohérente avec main_dashboard
-BLUE      = "#00b4d8"          # couleur "sous le p75", identique au dashboard historique
+EXT_COLOR = "var(--hos-coral)"          # couleur fixe "extérieur", cohérente avec main_dashboard
+BLUE      = "var(--hos-blue)"          # couleur "sous le p75", identique au dashboard historique
 # Les zones extérieures partagent l'accent "cyan_dim" dans config.py, illisible
 # en trait de courbe : on leur attribue une famille de teintes chaudes dérivée
 # d'EXT_COLOR, ce qui les distingue en bloc des pièces intérieures.
-EXT_PALETTE = [EXT_COLOR, "#ffa94d", "#ff8fab", "#c77dff"]
-WX_COLOR  = "#c8c8d8"          # météo OpenMeteo : référence API, pas un capteur
+EXT_PALETTE = [EXT_COLOR, "var(--hos-amber)", "var(--hos-pink)", "var(--hos-violet)"]
+WX_COLOR  = "var(--hos-silver)"          # météo OpenMeteo : référence API, pas un capteur
 # Électroménager : config.py leur donne souvent le même accent que la pièce
 # (frigo et congélateur en "green") — on leur attribue une palette propre.
-APPLIANCE_PALETTE = [CP["cyan"], "#7b9cff", CP["green"], CP["yellow"]]
+APPLIANCE_PALETTE = [CP["cyan"], "var(--hos-indigo)", CP["green"], CP["yellow"]]
 # Chandeliers extérieurs : tracés sous les intérieurs et atténués, pour servir de
 # repère de fond sans masquer les mesures du logement.
 CANDLE_OUTDOOR_OPACITY = 0.35
@@ -37,14 +37,24 @@ _MOIS_FR  = ["Jan", "Fév", "Mar", "Avr", "Mai", "Jun", "Jul", "Aoû", "Sep", "O
 
 # ── Horloge + navigation ───────────────────────────────────────────────────────
 
-@callback(
+# Tenue par le navigateur : un callback serveur à 1 Hz coûtait 86 400 requêtes par
+# jour et par onglet ouvert, pour une heure que le navigateur connaît déjà.
+clientside_callback(
+    """
+    function(_n) {
+        const now = new Date();
+        return [
+            now.toLocaleTimeString('fr-FR', {hour12: false}),
+            (now.toLocaleDateString('fr-FR', {weekday: 'long'}) + ' ' +
+             now.toLocaleDateString('fr-FR', {day: '2-digit', month: '2-digit', year: 'numeric'})
+            ).toUpperCase(),
+        ];
+    }
+    """,
     Output("topbar-clock", "children"),
     Output("topbar-date",  "children"),
     Input("interval-clock", "n_intervals"),
 )
-def update_clock(_n):
-    now = datetime.now()
-    return now.strftime("%H:%M:%S"), now.strftime("%A %d/%m/%Y").upper()
 
 
 @callback(
@@ -338,22 +348,10 @@ def update_capteurs_hist(_n, room_ids, ext_room_ids, start_d, end_d, active_page
     today = datetime.now().date()
     start = _day_bounds(start_d, today - timedelta(days=30))
     end   = _day_bounds(end_d, today)
-    start_ts = datetime(start.year, start.month, start.day).timestamp()
-    end_ts   = (datetime(end.year, end.month, end.day) + timedelta(days=1)).timestamp()
-    room_ids     = room_ids or []
-    ext_room_ids = ext_room_ids or []
 
     def _fig(field: str, unit_suffix: str) -> dict:
-        def _pts(rids: list[str]) -> list[tuple[float, float]]:
-            # La borne haute est passée à SQLite (until_ts) : filtrer en Python
-            # imposait de désérialiser toute la série depuis start_ts.
-            pts: list[tuple[float, float]] = []
-            for rid in rids:
-                pts.extend(ext_data.room_series(rid, field, since_ts=start_ts, until_ts=end_ts))
-            return pts
-
-        indoor_ohlc  = ext_data.aggregate_daily_ohlc(_pts(room_ids))
-        outdoor_ohlc = ext_data.aggregate_daily_ohlc(_pts(ext_room_ids))
+        indoor_ohlc  = ext_data.daily_ohlc(room_ids or [], field, start, end)
+        outdoor_ohlc = ext_data.daily_ohlc(ext_room_ids or [], field, start, end)
         # Extérieur d'abord → tracé en arrière-plan, atténué (cf. _candlestick_figure).
         return _candlestick_figure([
             ("Extérieur", EXT_COLOR, outdoor_ohlc, CANDLE_OUTDOOR_OPACITY),
@@ -377,13 +375,10 @@ def update_capteurs_hist_appliances(_n, appliance_ids, start_d, end_d, active_pa
     today = datetime.now().date()
     start = _day_bounds(start_d, today - timedelta(days=30))
     end   = _day_bounds(end_d, today)
-    start_ts = datetime(start.year, start.month, start.day).timestamp()
-    end_ts   = (datetime(end.year, end.month, end.day) + timedelta(days=1)).timestamp()
     # Une série de bougies par appareil, sans fusion : agréger frigo (+4 °C) et
     # congélateur (-18 °C) dans les mêmes bougies ne mesurerait rien.
     return _candlestick_figure([
-        (label, color, ext_data.aggregate_daily_ohlc(ext_data.room_series(
-            aid, "temperature", since_ts=start_ts, until_ts=end_ts)), 1.0)
+        (label, color, ext_data.daily_ohlc([aid], "temperature", start, end), 1.0)
         for aid, label, color in _selected_appliances(appliance_ids)
     ], y_suffix="°C")
 
@@ -431,7 +426,7 @@ def _latest_row(label: str, value: str, ts_str: str, color: str) -> html.Div:
                                       minWidth="80px", textAlign="right")),
         html.Span(ts_str, style=_mono("12px", minWidth="110px", textAlign="right")),
     ], style={"display": "flex", "gap": "12px", "padding": "5px 4px",
-              "borderBottom": "1px solid rgba(0,229,255,0.06)"})
+              "borderBottom": "1px solid color-mix(in srgb, var(--hos-cyan) 6%, transparent)"})
 
 
 # ── Onglet Plantes ──────────────────────────────────────────────────────────────
@@ -457,7 +452,6 @@ def update_plantes(_n, plant_ids, active_page):
                                  ext_data.plant_series(pid, since_ts=since_ts))
     fig = _line_figure(traces, height=320, y_suffix="%")
 
-    now = time.time()
     rows = []
     for pid in plant_ids:
         entry = ext_data.latest_value(f"plant_{pid}_soil_moisture")
@@ -620,7 +614,7 @@ _WORLDMAP_GEO = {
     "showland": True,  "landcolor": CP["bg3"],
     "showocean": True, "oceancolor": CP["bg0"],
     "showlakes": False, "showcountries": True,
-    "countrycolor": "rgba(0,229,255,0.12)",
+    "countrycolor": "color-mix(in srgb, var(--hos-cyan) 12%, transparent)",
     "projection": {"type": "natural earth"},
     "bgcolor": "rgba(0,0,0,0)",   # hérite du fond de la carte-conteneur
 }
@@ -663,13 +657,13 @@ def _build_worldmap(countries: list[dict]) -> dict:
         "locations": locs, "z": vals, "text": texts,
         "hovertemplate": "%{text}<extra></extra>",
         "colorscale": [
-            [0.0, "rgba(0,229,255,0.08)"],
-            [0.3, "rgba(0,229,255,0.35)"],
-            [0.7, "rgba(0,229,255,0.70)"],
+            [0.0, "color-mix(in srgb, var(--hos-cyan) 8%, transparent)"],
+            [0.3, "color-mix(in srgb, var(--hos-cyan) 35%, transparent)"],
+            [0.7, "color-mix(in srgb, var(--hos-cyan) 70%, transparent)"],
             [1.0, CP["cyan"]],
         ],
         "showscale": False,   # le hover porte la valeur exacte ; l'échelle est du bruit
-        "marker": {"line": {"color": "rgba(0,229,255,0.20)", "width": 0.5}},
+        "marker": {"line": {"color": "color-mix(in srgb, var(--hos-cyan) 20%, transparent)", "width": 0.5}},
         # Sans zmax explicite, un pays dominant (souvent US, ~4× le 2ᵉ) écrase
         # la palette et la carte paraît vide.
         "zmin": 0, "zmax": max(vals),
@@ -791,12 +785,6 @@ def update_reseau(_n, start_d, end_d, dns_scope, active_page):
 
 # ── Onglet Accueil ────────────────────────────────────────────────────────────
 
-_FRESHNESS_CHECKS = [
-    ("Capteurs (MQTT/Z2M)", ("sensor_", "plant_", "window_"), 3600),
-    ("Énergie (Enedis)",    ("enedis_daily",), 26 * 3600),
-]
-
-
 def _freshness_row(label: str, age: float | None, threshold: float) -> html.Div:
     if age is None:
         state, color = "AUCUNE DONNÉE", CP["red"]
@@ -828,12 +816,10 @@ def update_accueil(_n, active_page):
     # ── KPI température / hygrométrie (24h vs 24-48h) ─────────────────────────
     # Moyennes intérieures : les zones extérieures (ROOMS_OUTDOOR) sont exclues,
     # sinon la météo tire la moyenne du logement.
+    indoor_ids = [rid for rid, _, _ in ROOMS_INDOOR]
+
     def _avg_since(field: str, since_ts: float, until_ts: float) -> float | None:
-        vals = []
-        for rid, _, _ in ROOMS_INDOOR:
-            vals.extend(v for _, v in ext_data.room_series(
-                rid, field, since_ts=since_ts, until_ts=until_ts))
-        return statistics.mean(vals) if vals else None
+        return ext_data.room_mean(indoor_ids, field, since_ts, until_ts)
 
     t_now  = _avg_since("temperature", now - 86400, now)
     t_prev = _avg_since("temperature", now - 2 * 86400, now - 86400)
@@ -865,7 +851,7 @@ def update_accueil(_n, active_page):
     dev_entry = ext_data.latest_value("network.devices", is_history=False)
     dev_count = len(dev_entry["value"]) if dev_entry else None
     dev_hist  = [v for _, v in ext_data.network_series("network_devices_count", since_ts=now - 86400)]
-    dev_avg   = statistics.mean(dev_hist) if dev_hist else None
+    dev_avg   = statistics.fmean(dev_hist) if dev_hist else None
     if dev_count is None:
         devices_val, devices_sub = "—", "aucune donnée"
     else:
@@ -888,6 +874,7 @@ def update_accueil(_n, active_page):
             f"min {ext['min']:.1f}°C ({datetime.fromtimestamp(ext['min_ts']).strftime('%d/%m/%y')})",
             style=_mono("12px", padding="3px 0"),
         ))
+    enedis_last = ext_data.latest_value("enedis_daily")
     enedis_rows = ext_data.enedis_rows()
     if enedis_rows:
         top = max(enedis_rows, key=lambda r: r["kwh"])
@@ -900,19 +887,16 @@ def update_accueil(_n, active_page):
 
     # ── Fraîcheur des données ──────────────────────────────────────────────────
     freshness_rows = []
-    db_stats = data_cache.get_stats()
-    for label, prefixes, threshold in _FRESHNESS_CHECKS:
-        newest = None
-        for s in db_stats["series"]:
-            if s["name"].startswith(prefixes):
-                newest = s["newest_ts"] if newest is None else max(newest, s["newest_ts"])
+    weather_entry = ext_data.latest_value("weather.snapshot", is_history=False)
+    for label, newest, threshold in (
+        ("Capteurs (MQTT/Z2M)",
+         data_cache.newest_cache_ts(("sensor.", "plant.", "window.")), 3600),
+        ("Météo (OpenMeteo)", weather_entry and weather_entry["ts"], 900),
+        ("Énergie (Enedis)", enedis_last and enedis_last["ts"], 26 * 3600),
+        ("Réseau (nmap/NextDNS)", dev_entry and dev_entry["ts"], 180),
+    ):
         age = (now - newest) if newest is not None else None
         freshness_rows.append(_freshness_row(label, age, threshold))
-    weather_entry = ext_data.latest_value("weather.snapshot", is_history=False)
-    w_age = (now - weather_entry["ts"]) if weather_entry else None
-    freshness_rows.insert(1, _freshness_row("Météo (OpenMeteo)", w_age, 900))
-    net_age = (now - dev_entry["ts"]) if dev_entry else None
-    freshness_rows.append(_freshness_row("Réseau (nmap/NextDNS)", net_age, 180))
 
     return (temp_val, temp_sub, hygro_val, hygro_sub, plants_val, plants_sub,
             devices_val, devices_sub, record_rows, freshness_rows)
